@@ -1,10 +1,13 @@
 import semver from 'semver';
+import { resolvePackageEntry } from './analysis/module-resolution.ts';
 import { readPackageExports } from './analysis/package-exports.ts';
+import { readLockedMembers } from './analysis/private-apis-lock.ts';
 import type { ArtifactStore } from './npm-artifacts.ts';
 
 export type RequiredExports = {
 	request: string;
 	names: string[];
+	privateMembers?: string[];
 };
 
 export type ReleaseCheck = {
@@ -47,27 +50,55 @@ async function checkVersion(
 ): Promise< ReleaseCheck > {
 	try {
 		let artifact;
-		for ( const { request, names } of requires ) {
+		for ( const { request, names, privateMembers } of requires ) {
 			artifact ??= await store.package( dependency, version );
-			const exported = readPackageExports(
-				artifact.directory,
-				artifact.manifest,
-				request
-			);
-			if ( ! exported ) {
+			const exported = names.length
+				? readPackageExports(
+						artifact.directory,
+						artifact.manifest,
+						request
+					)
+				: undefined;
+			const privateEntry =
+				privateMembers &&
+				resolvePackageEntry(
+					artifact.directory,
+					artifact.manifest,
+					request
+				);
+			if (
+				( names.length && ! exported ) ||
+				( privateMembers && ! privateEntry )
+			) {
 				return {
 					version,
 					status: 'fail',
 					reason: `Missing JavaScript entrypoint ${ request }.`,
 				};
 			}
-			const missing = names.filter( ( name ) => ! exported.has( name ) );
+			const missing = names.filter( ( name ) => ! exported?.has( name ) );
 			if ( missing.length ) {
 				return {
 					version,
 					status: 'fail',
 					reason: `${ request } is missing ${ missing.join( ', ' ) }.`,
 				};
+			}
+			if ( privateMembers && privateEntry ) {
+				const locked = readLockedMembers(
+					artifact.directory,
+					privateEntry
+				);
+				const missingMembers = privateMembers.filter(
+					( name ) => ! locked.has( name )
+				);
+				if ( missingMembers.length ) {
+					return {
+						version,
+						status: 'fail',
+						reason: `${ request } does not register ${ missingMembers.join( ', ' ) } in its lock() call.`,
+					};
+				}
 			}
 		}
 		return { version, status: 'pass' };

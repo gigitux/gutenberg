@@ -12,9 +12,11 @@ import {
 	resolveJavaScriptFile,
 	resolvePackageEntry,
 } from './module-resolution.ts';
+import { readUnlockedMembers } from './private-apis-unlock.ts';
 
 type Requirement = {
 	names: Set< string >;
+	privateMembers?: Set< string >;
 	unknown: boolean;
 };
 
@@ -30,7 +32,7 @@ export function readPackageImports(
 			'The bundled package has no resolvable browser JavaScript entry.'
 		);
 	}
-	const project = createJavaScriptProject();
+	const project = createJavaScriptProject( { resolveImports: true } );
 	const visited = new Set< string >();
 	const requirements: Map< string, Requirement > = new Map();
 
@@ -123,9 +125,24 @@ function readModuleImports(
 		}
 		for ( const specifier of specifiers ) {
 			const name = specifier.getName();
-			if ( ! specifier.isTypeOnly() && name !== 'default' ) {
-				result.names.add( name );
+			if ( specifier.isTypeOnly() || name === 'default' ) {
+				continue;
 			}
+			if ( name !== 'privateApis' ) {
+				result.names.add( name );
+				continue;
+			}
+			const identifier = Node.isImportSpecifier( specifier )
+				? ( specifier.getAliasNode() ?? specifier.getNameNode() )
+				: undefined;
+			recordPrivateUses(
+				result,
+				Node.isIdentifier( identifier )
+					? identifier
+							.findReferencesAsNodes()
+							.filter( ( use ) => use !== identifier )
+					: []
+			);
 		}
 	}
 	for ( const call of source.getDescendantsOfKind(
@@ -183,6 +200,7 @@ function readModuleImports(
 function readNamespace( namespace: Identifier, requirement: Requirement ) {
 	const bindings = new Set( [ namespace ] );
 	const propertyReads = new Set< PropertyAccessExpression >();
+	const privateReads: Node[] = [];
 
 	for ( const binding of bindings ) {
 		for ( const reference of binding.findReferencesAsNodes() ) {
@@ -203,7 +221,11 @@ function readNamespace( namespace: Identifier, requirement: Requirement ) {
 			) {
 				const argument = parent.getArgumentExpression();
 				if ( Node.isStringLiteral( argument ) ) {
-					requirement.names.add( argument.getLiteralValue() );
+					if ( argument.getLiteralValue() === 'privateApis' ) {
+						privateReads.push( parent );
+					} else {
+						requirement.names.add( argument.getLiteralValue() );
+					}
 					continue;
 				}
 			}
@@ -229,10 +251,51 @@ function readNamespace( namespace: Identifier, requirement: Requirement ) {
 
 	// A guard can use a different alias for the same namespace.
 	for ( const read of propertyReads ) {
-		if ( ! isGuardedRead( read, propertyReads ) ) {
+		if ( read.getName() === 'privateApis' ) {
+			privateReads.push( read );
+		} else if ( ! isGuardedRead( read, propertyReads ) ) {
 			requirement.names.add( read.getName() );
 		}
 	}
+	if ( privateReads.some( isConditionalRead ) ) {
+		requirement.unknown = true;
+	} else if ( privateReads.length ) {
+		recordPrivateUses( requirement, privateReads );
+	}
+}
+
+function recordPrivateUses( requirement: Requirement, uses: Node[] ) {
+	const members = readUnlockedMembers( uses );
+	if ( ! members ) {
+		requirement.unknown = true;
+		return;
+	}
+	const privateMembers = ( requirement.privateMembers ??= new Set() );
+	for ( const member of members ) {
+		privateMembers.add( member );
+	}
+}
+
+function isConditionalRead( read: Node ): boolean {
+	return read.getAncestors().some( ( ancestor ) => {
+		if (
+			Node.isIfStatement( ancestor ) ||
+			Node.isConditionalExpression( ancestor ) ||
+			Node.isCaseClause( ancestor ) ||
+			Node.isDefaultClause( ancestor )
+		) {
+			return true;
+		}
+		if ( ! Node.isBinaryExpression( ancestor ) ) {
+			return false;
+		}
+		const operator = ancestor.getOperatorToken().getKind();
+		return (
+			operator === SyntaxKind.AmpersandAmpersandToken ||
+			operator === SyntaxKind.BarBarToken ||
+			operator === SyntaxKind.QuestionQuestionToken
+		);
+	} );
 }
 
 function isGuardedRead(

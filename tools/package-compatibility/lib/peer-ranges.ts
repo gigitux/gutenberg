@@ -65,6 +65,9 @@ export async function checkPeerRanges(
 			requires: used.map( ( [ request, requirement ] ) => ( {
 				request,
 				names: [ ...requirement.names ].sort(),
+				...( requirement.privateMembers?.size && {
+					privateMembers: [ ...requirement.privateMembers ].sort(),
+				} ),
 			} ) ),
 			checked: [],
 			status: 'unverified',
@@ -74,14 +77,10 @@ export async function checkPeerRanges(
 			used.some(
 				( [ , requirement ] ) =>
 					requirement.unknown ||
-					! requirement.names.size ||
-					requirement.names.has( 'privateApis' ) ||
-					requirement.names.has(
-						'__dangerousOptInToUnstableAPIsOnlyForCoreModules'
-					)
+					( ! requirement.names.size &&
+						! requirement.privateMembers?.size )
 			)
 		) {
-			// WIP: Mark this dependency as using private APIs or otherwise unverifiable exports. This will be fixed in another PR.
 			result.reason =
 				'The bundle uses private APIs, side effects, or an import whose required exports could not be determined statically.';
 			continue;
