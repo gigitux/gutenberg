@@ -2664,6 +2664,12 @@
 		"parent": "packages"
 	},
 	{
+		"title": "@wordpress/package-compatibility",
+		"slug": "packages-package-compatibility",
+		"markdown_source": "../packages/package-compatibility/README.md",
+		"parent": "packages"
+	},
+	{
 		"title": "@wordpress/patterns",
 		"slug": "packages-patterns",
 		"markdown_source": "../packages/patterns/README.md",
