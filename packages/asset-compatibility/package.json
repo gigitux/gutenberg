@@ -1,0 +1,56 @@
+{
+	"name": "@wordpress/asset-compatibility",
+	"version": "0.1.0",
+	"description": "Find minimum peer dependency versions for bundled WordPress packages using static analysis.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"keywords": [
+		"wordpress",
+		"compatibility",
+		"dependency"
+	],
+	"homepage": "https://github.com/WordPress/gutenberg/tree/HEAD/packages/asset-compatibility/README.md",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/WordPress/gutenberg.git",
+		"directory": "packages/asset-compatibility"
+	},
+	"bugs": {
+		"url": "https://github.com/WordPress/gutenberg/issues"
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"files": [
+		"build",
+		"CHANGELOG.md"
+	],
+	"type": "module",
+	"exports": {
+		"./package.json": "./package.json"
+	},
+	"bin": {
+		"wp-asset-compatibility": "./build/index.js"
+	},
+	"dependencies": {
+		"cjs-module-lexer": "^2.2.1",
+		"pacote": "^21.5.1",
+		"semver": "^7.5.4",
+		"ts-morph": "^28.0.0"
+	},
+	"devDependencies": {
+		"@types/node": "^22.20.5",
+		"@types/pacote": "^11.1.8",
+		"@types/semver": "^7.8.0",
+		"@typescript/native": "npm:typescript@^7.0.2",
+		"@wordpress/monorepo-tools": "file:../../tools/monorepo",
+		"vitest": "^5.1.1"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.emit.json --noCheck",
+		"prepack": "npm run build"
+	}
+}

@@ -7,6 +7,7 @@
 		{ "path": "packages/admin-ui" },
 		{ "path": "packages/annotations" },
 		{ "path": "packages/api-fetch" },
+		{ "path": "packages/asset-compatibility" },
 		{ "path": "packages/asset-loader" },
 		{ "path": "packages/autop" },
 		{ "path": "packages/blob" },
