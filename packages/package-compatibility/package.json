@@ -33,6 +33,7 @@
 		"wp-package-compatibility": "./build/index.js"
 	},
 	"dependencies": {
+		"cjs-module-lexer": "^2.2.1",
 		"pacote": "^21.5.1",
 		"semver": "^7.5.4",
 		"ts-morph": "^28.0.0"

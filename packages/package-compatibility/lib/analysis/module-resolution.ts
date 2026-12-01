@@ -53,24 +53,60 @@ export function resolveJavaScriptFile(
 
 export function resolvePackageEntry(
 	root: string,
-	manifest: Manifest
+	manifest: Manifest,
+	subpath: string
 ): string | undefined {
 	const exports = manifest.exports;
-	const target =
-		exports === undefined
-			? ( ( typeof manifest.browser === 'string'
-					? manifest.browser
-					: undefined ) ??
-				manifest.module ??
-				manifest.main ??
-				'./index.js' )
-			: browserImport(
-					exports &&
-						typeof exports === 'object' &&
-						Object.hasOwn( exports, '.' )
-						? ( exports as Record< string, unknown > )[ '.' ]
-						: exports
-				);
+	let target;
+	if ( exports === undefined ) {
+		target =
+			subpath === '.'
+				? ( ( typeof manifest.browser === 'string'
+						? manifest.browser
+						: undefined ) ??
+					manifest.module ??
+					manifest.main ??
+					'./index.js' )
+				: subpath;
+	} else {
+		const entries =
+			exports && typeof exports === 'object'
+				? ( exports as Record< string, unknown > )
+				: {};
+		if ( Object.hasOwn( entries, subpath ) ) {
+			target = browserImport( entries[ subpath ] );
+		} else if (
+			subpath === '.' &&
+			! Object.keys( entries ).some( ( key ) => key.startsWith( '.' ) )
+		) {
+			target = browserImport( exports );
+		} else {
+			const patterns = Object.keys( entries ).filter( ( key ) =>
+				key.includes( '*' )
+			);
+			patterns.sort(
+				( a, b ) =>
+					b.indexOf( '*' ) - a.indexOf( '*' ) || b.length - a.length
+			);
+			for ( const pattern of patterns ) {
+				const [ prefix, suffix ] = pattern.split( '*' );
+				if (
+					subpath.startsWith( prefix ) &&
+					subpath.endsWith( suffix ) &&
+					subpath.length >= prefix.length + suffix.length
+				) {
+					target = browserImport( entries[ pattern ] )?.replaceAll(
+						'*',
+						subpath.slice(
+							prefix.length,
+							subpath.length - suffix.length
+						)
+					);
+					break;
+				}
+			}
+		}
+	}
 	return target
 		? resolveJavaScriptFile( root, resolve( root, 'package.json' ), target )
 		: undefined;

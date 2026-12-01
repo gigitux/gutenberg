@@ -1,34 +1,88 @@
+import { initSync, parse as parseCommonJs } from 'cjs-module-lexer';
 import { ts } from 'ts-morph';
 import type { Manifest } from '../npm-artifacts.ts';
 import { createJavaScriptProject } from './javascript-project.ts';
-import { resolvePackageEntry } from './module-resolution.ts';
+import {
+	resolveJavaScriptFile,
+	resolvePackageEntry,
+} from './module-resolution.ts';
 
 export function readPackageExports(
 	root: string,
-	manifest: Manifest
+	manifest: Manifest,
+	subpath: string
 ): Set< string > | undefined {
-	const entry = resolvePackageEntry( root, manifest );
+	const entry = resolvePackageEntry( root, manifest, subpath );
 	if ( ! entry ) {
 		return undefined;
 	}
-	const source = createJavaScriptProject().addSourceFileAtPath( entry );
-	if ( ! ts.isExternalModule( source.compilerNode ) ) {
-		throw new Error(
-			'The entrypoint has no statically recognizable ES module exports.'
-		);
+	const project = createJavaScriptProject();
+	const active = new Set< string >();
+
+	function exportsFrom( file: string ): Set< string > {
+		if ( active.has( file ) ) {
+			return new Set();
+		}
+		active.add( file );
+		try {
+			const source = project.addSourceFileAtPath( file );
+			if ( ts.isExternalModule( source.compilerNode ) ) {
+				const names = new Set(
+					source
+						.getExportSymbols()
+						.map( ( symbol ) => symbol.getName() )
+				);
+				for ( const declaration of source.getExportDeclarations() ) {
+					const request = declaration.getModuleSpecifierValue();
+					if ( declaration.compilerNode.exportClause || ! request ) {
+						continue;
+					}
+					const reexport =
+						request.startsWith( '.' ) &&
+						resolveJavaScriptFile( root, file, request );
+					if ( ! reexport ) {
+						throw new Error(
+							`Could not resolve wildcard re-export ${ request }.`
+						);
+					}
+					for ( const name of exportsFrom( reexport ) ) {
+						if ( name !== 'default' ) {
+							names.add( name );
+						}
+					}
+				}
+				return names;
+			}
+
+			initSync();
+			const parsed = parseCommonJs( source.getFullText() );
+			const names = new Set( parsed.exports );
+			const branches = parsed.reexports.map( ( request ) => {
+				const reexport =
+					request.startsWith( '.' ) &&
+					resolveJavaScriptFile( root, file, request );
+				if ( ! reexport ) {
+					throw new Error(
+						`Could not resolve CommonJS re-export ${ request }.`
+					);
+				}
+				return exportsFrom( reexport );
+			} );
+			for ( const name of branches[ 0 ] ?? [] ) {
+				if ( branches.every( ( branch ) => branch.has( name ) ) ) {
+					names.add( name );
+				}
+			}
+			if ( ! names.size ) {
+				throw new Error(
+					'The entrypoint has no statically recognizable exports.'
+				);
+			}
+			names.add( 'default' );
+			return names;
+		} finally {
+			active.delete( file );
+		}
 	}
-	if (
-		source
-			.getExportDeclarations()
-			.some(
-				( declaration ) =>
-					! declaration.compilerNode.exportClause &&
-					declaration.getModuleSpecifierValue()
-			)
-	) {
-		throw new Error( 'Could not verify wildcard re-exports.' );
-	}
-	return new Set(
-		source.getExportSymbols().map( ( symbol ) => symbol.getName() )
-	);
+	return exportsFrom( entry );
 }

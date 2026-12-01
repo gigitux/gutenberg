@@ -1,8 +1,12 @@
 import { relative } from 'node:path';
 import { Node, SyntaxKind } from 'ts-morph';
-import type { SourceFile } from 'ts-morph';
+import type {
+	Identifier,
+	PropertyAccessExpression,
+	SourceFile,
+} from 'ts-morph';
 import type { Manifest } from '../npm-artifacts.ts';
-import { createJavaScriptProject } from './javascript-project.ts';
+import { createJavaScriptProject, getNamespace } from './javascript-project.ts';
 import {
 	dependencyName,
 	resolveJavaScriptFile,
@@ -20,7 +24,7 @@ export function readPackageImports(
 	dependencies: ReadonlySet< string >,
 	bundledRequests: ReadonlySet< string >
 ): Map< string, Requirement > {
-	const entry = resolvePackageEntry( root, manifest );
+	const entry = resolvePackageEntry( root, manifest, '.' );
 	if ( ! entry ) {
 		throw new Error(
 			'The bundled package has no resolvable browser JavaScript entry.'
@@ -77,6 +81,7 @@ function readModuleImports(
 	root: string,
 	visitRequest: ( request: string ) => Requirement | undefined
 ) {
+	const requests: Map< string, Requirement > = new Map();
 	for ( const declaration of [
 		...source.getImportDeclarations(),
 		...source.getExportDeclarations(),
@@ -89,14 +94,12 @@ function readModuleImports(
 		if ( ! result ) {
 			continue;
 		}
+		requests.set( request, result );
 		const isImport = Node.isImportDeclaration( declaration );
 		const specifiers = isImport
 			? declaration.getNamedImports()
 			: declaration.getNamedExports();
-		if (
-			( isImport && declaration.getNamespaceImport() ) ||
-			( ! isImport && ! specifiers.length )
-		) {
+		if ( ! isImport && ! specifiers.length ) {
 			result.unknown = true;
 		}
 		if (
@@ -109,6 +112,32 @@ function readModuleImports(
 			const name = specifier.getName();
 			if ( ! specifier.isTypeOnly() && name !== 'default' ) {
 				result.names.add( name );
+			}
+		}
+	}
+	for ( const access of source.getDescendantsOfKind(
+		SyntaxKind.PropertyAccessExpression
+	) ) {
+		const namespace = getNamespace( access.getExpression() );
+		const result = namespaceRequirement( namespace );
+		if ( namespace && result && ! isGuardedRead( access, namespace ) ) {
+			const name = access.getName();
+			result.names.add( name );
+		}
+	}
+	for ( const access of source.getDescendantsOfKind(
+		SyntaxKind.ElementAccessExpression
+	) ) {
+		const result = namespaceRequirement(
+			getNamespace( access.getExpression() )
+		);
+		if ( result ) {
+			const argument = access.getArgumentExpression();
+			if ( Node.isStringLiteral( argument ) ) {
+				const name = argument.getLiteralValue();
+				result.names.add( name );
+			} else {
+				result.unknown = true;
 			}
 		}
 	}
@@ -145,4 +174,35 @@ function readModuleImports(
 			result.unknown = true;
 		}
 	}
+
+	function namespaceRequirement( namespace: Identifier | undefined ) {
+		const declaration = namespace?.getFirstAncestorByKind(
+			SyntaxKind.ImportDeclaration
+		);
+		return (
+			declaration && requests.get( declaration.getModuleSpecifierValue() )
+		);
+	}
+}
+
+function isGuardedRead(
+	access: PropertyAccessExpression,
+	namespace: Identifier
+): boolean {
+	for ( const parent of access.getAncestors() ) {
+		if ( ! Node.isIfStatement( parent ) ) {
+			continue;
+		}
+		const condition = parent.getExpression();
+		if (
+			Node.isPropertyAccessExpression( condition ) &&
+			getNamespace( condition.getExpression() ) === namespace &&
+			condition.getName() === access.getName() &&
+			( condition === access ||
+				access.getAncestors().includes( parent.getThenStatement() ) )
+		) {
+			return true;
+		}
+	}
+	return false;
 }

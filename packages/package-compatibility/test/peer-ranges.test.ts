@@ -17,9 +17,11 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 			'bundle/index.mjs',
 			`
 			import { Button } from '@wordpress/components';
+			import { createIcon } from '@wordpress/components/icons';
+			import { privateIcon } from '@wordpress/components/private';
 			import { logo } from '@wordpress/icons';
 			import { createElement } from 'react';
-			export const App = () => createElement( Button, {}, logo );
+			export const App = () => createElement( Button, {}, createIcon(), privateIcon, logo );
 			throw new Error('The package must never execute.');
 		`
 		);
@@ -32,10 +34,16 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 		] ) {
 			write(
 				`${ version }/index.mjs`,
-				[ '1.0.0', '1.3.0' ].includes( version )
-					? 'export const replacement = () => null;'
-					: 'export const Button = () => null;'
+				'export const Button = () => null;'
 			);
+			if ( version !== '1.0.0' ) {
+				write(
+					`${ version }/icons.mjs`,
+					version === '1.3.0'
+						? 'export const replacement = () => null;'
+						: 'export const createIcon = () => null;'
+				);
+			}
 		}
 		const results = await checkPeerRanges(
 			{
@@ -78,6 +86,7 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 								: {
 										exports: {
 											'.': './index.mjs',
+											'./icons': './icons.mjs',
 										},
 									} ),
 						},
@@ -87,7 +96,10 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 			{ name: 'bundle', version: '2.0.0' },
 			[],
 			{
-				bundledRequests: new Set( [ '@wordpress/icons' ] ),
+				bundledRequests: new Set( [
+					'@wordpress/components/private',
+					'@wordpress/icons',
+				] ),
 			}
 		);
 		expect( results.dependencies ).toMatchObject( [
@@ -101,14 +113,14 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 					{
 						version: '1.0.0',
 						status: 'fail',
-						reason: '@wordpress/components is missing Button.',
+						reason: 'Missing JavaScript entrypoint @wordpress/components/icons.',
 					},
 					{ version: '1.1.0', status: 'pass' },
 					{ version: '1.2.0', status: 'pass' },
 					{
 						version: '1.3.0',
 						status: 'fail',
-						reason: '@wordpress/components is missing Button.',
+						reason: '@wordpress/components/icons is missing createIcon.',
 					},
 					{ version: '1.4.0', status: 'pass' },
 				],
