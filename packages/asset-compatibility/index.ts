@@ -3,10 +3,11 @@
 import { error as writeError, log as writeLine } from 'node:console';
 import { parseArgs } from 'node:util';
 import semver from 'semver';
+import { isWordPressPackageName } from './lib/analysis/module-resolution.ts';
 
 const usage = `Usage: wp-asset-compatibility (--package <name@version> | --all-bundled)
 
-Optional: --dependency <name>, --report <report.json>, --cache <directory>`;
+Optional: --dependency <@wordpress/name>, --report <report.json>, --cache <directory>`;
 
 function parsePackage( input: string ) {
 	const separator = input.lastIndexOf( '@' );
@@ -46,6 +47,16 @@ async function main() {
 		values.package === undefined
 			? undefined
 			: parsePackage( values.package );
+	const invalidDependency = values.dependency.find(
+		( name ) => ! isWordPressPackageName( name )
+	);
+	if ( invalidDependency !== undefined ) {
+		throw new Error(
+			`Use an @wordpress/ package name with --dependency. Received ${ JSON.stringify(
+				invalidDependency
+			) }.`
+		);
+	}
 	const { runPeerCheck } = await import( './lib/cli.ts' );
 	process.exitCode = await runPeerCheck( {
 		target,

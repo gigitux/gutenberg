@@ -1,4 +1,7 @@
-import { dependencyName } from './analysis/module-resolution.ts';
+import {
+	dependencyName,
+	isWordPressPackageName,
+} from './analysis/module-resolution.ts';
 import { readPackageImports } from './analysis/package-imports.ts';
 import { privateApiOptInName } from './analysis/private-apis.ts';
 import type { ArtifactStore } from './npm-artifacts.ts';
@@ -31,9 +34,14 @@ export async function checkPeerRanges(
 	{ name, version }: PackageVersion,
 	selected: string[],
 	{
+		bundledRequests,
 		matchDeclaredOnly,
 		exportCache,
-	}: { matchDeclaredOnly?: boolean; exportCache?: ExportCache } = {}
+	}: {
+		bundledRequests: ReadonlySet< string >;
+		matchDeclaredOnly?: boolean;
+		exportCache?: ExportCache;
+	}
 ): Promise< PackageReport > {
 	const bundled = await store.package( name, version );
 	const manifest = bundled.manifest;
@@ -42,10 +50,11 @@ export async function checkPeerRanges(
 		...manifest.optionalDependencies,
 	};
 	const peers = manifest.peerDependencies ?? {};
-	const dependencies = new Set( [
-		...Object.keys( direct ),
-		...Object.keys( peers ),
-	] );
+	const dependencies = new Set(
+		[ ...Object.keys( direct ), ...Object.keys( peers ) ].filter(
+			isWordPressPackageName
+		)
+	);
 	const names = [ ...new Set( selected.length ? selected : dependencies ) ]
 		.filter(
 			( dependency ) =>
@@ -59,19 +68,28 @@ export async function checkPeerRanges(
 			);
 		}
 	}
-	if ( matchDeclaredOnly && ! names.length ) {
+	if ( ! names.length ) {
 		return { name, version, dependencies: [] };
 	}
 	const imports = readPackageImports(
 		bundled.directory,
 		manifest,
-		dependencies
+		new Set( names ),
+		bundledRequests
 	);
 	const results: DependencyReport[] = [];
 	for ( const dependency of names ) {
 		const used = [ ...imports ].filter(
 			( [ request ] ) => dependencyName( request ) === dependency
 		);
+		if ( ! used.length ) {
+			if ( selected.length && ! matchDeclaredOnly ) {
+				throw new Error(
+					`${ name }@${ version } has no extracted JavaScript imports of ${ dependency }.`
+				);
+			}
+			continue;
+		}
 		const result: DependencyReport = {
 			name: dependency,
 			declaredRange: direct[ dependency ],
@@ -87,11 +105,6 @@ export async function checkPeerRanges(
 			status: 'unverified',
 		};
 		results.push( result );
-		if ( ! used.length ) {
-			result.reason =
-				'No JavaScript import of this dependency was found in the bundled entry.';
-			continue;
-		}
 		if (
 			used.some(
 				( [ , requirement ] ) =>

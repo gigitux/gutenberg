@@ -24,15 +24,19 @@ it( 'checks the latest stable release of every bundled package and continues pas
 			write(
 				`${ name }/index.mjs`,
 				`
-					import { Button } from 'components';
-					export { Button };
+					import { Button } from '@wordpress/components';
+					import { bundled } from '@wordpress/first';
+					export { Button, bundled };
 					export function vendorModule( require ) {
 						return require( './streams' );
 					}
 				`
 			);
 		}
-		write( 'components/index.mjs', 'export const Button = () => null;' );
+		write(
+			'@wordpress/components/index.mjs',
+			'export const Button = () => null;'
+		);
 
 		const store = {
 			registry: vi.fn( async ( name: string ) => {
@@ -47,16 +51,21 @@ it( 'checks the latest stable release of every bundled package and continues pas
 					name,
 					version,
 					module: 'index.mjs',
-					dependencies: name.startsWith( '@wordpress/' )
-						? { components: '^1.0.0' }
-						: undefined,
+					dependencies: {
+						'@wordpress/components': '^1.0.0',
+						'@wordpress/first': '^1.0.0',
+					},
 				},
 			} ) ),
 		};
 		const onReport = vi.fn();
 		const report = await checkBundledPeerRanges(
 			store,
-			[ 'components', 'absent' ],
+			[
+				'@wordpress/components',
+				'@wordpress/absent',
+				'@wordpress/first',
+			],
 			onReport
 		);
 		expect( report ).toMatchObject( {
@@ -66,7 +75,10 @@ it( 'checks the latest stable release of every bundled package and continues pas
 					name: '@wordpress/first',
 					version: '1.0.0',
 					dependencies: [
-						{ name: 'components', minimumVerified: '1.0.0' },
+						{
+							name: '@wordpress/components',
+							minimumVerified: '1.0.0',
+						},
 					],
 				},
 				{
@@ -78,11 +90,14 @@ it( 'checks the latest stable release of every bundled package and continues pas
 					name: '@wordpress/last',
 					version: '1.0.0',
 					dependencies: [
-						{ name: 'components', minimumVerified: '1.0.0' },
+						{
+							name: '@wordpress/components',
+							minimumVerified: '1.0.0',
+						},
 					],
 				},
 			],
-			unmatchedDependencies: [ 'absent' ],
+			unmatchedDependencies: [ '@wordpress/absent', '@wordpress/first' ],
 		} );
 		expect( onReport.mock.calls ).toEqual(
 			report.packages.map( ( entry ) => [ entry ] )
@@ -90,7 +105,7 @@ it( 'checks the latest stable release of every bundled package and continues pas
 		expect( store.package.mock.calls ).toEqual( [
 			[ extractor, '1.0.0' ],
 			[ '@wordpress/first', '1.0.0' ],
-			[ 'components', '1.0.0' ],
+			[ '@wordpress/components', '1.0.0' ],
 			[ '@wordpress/last', '1.0.0' ],
 		] );
 	} finally {

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pacote from 'pacote';
 import type { Packument as RegistryPackument } from 'pacote';
+import semver from 'semver';
 
 type RegistryVersion = {
 	dist?: { tarball?: string; integrity?: string; shasum?: string };
@@ -81,3 +82,17 @@ export function createArtifactStore( cache: string, scratch: string ) {
 }
 
 export type ArtifactStore = ReturnType< typeof createArtifactStore >;
+
+export async function latestStableVersion(
+	store: ArtifactStore,
+	name: string
+): Promise< string > {
+	const { versions } = await store.registry( name );
+	const version = semver.valid(
+		semver.maxSatisfying( Object.keys( versions ), '*' ) ?? ''
+	);
+	if ( ! version ) {
+		throw new Error( `No stable npm release found for ${ name }.` );
+	}
+	return version;
+}

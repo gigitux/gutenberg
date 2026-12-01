@@ -28,7 +28,8 @@ type Requirement = {
 export function readPackageImports(
 	root: string,
 	manifest: Manifest,
-	dependencies: Set< string >
+	dependencies: ReadonlySet< string >,
+	bundledRequests: ReadonlySet< string >
 ): Map< string, Requirement > {
 	const entry = resolvePackageEntry( root, manifest, '.' );
 	if ( ! entry ) {
@@ -62,7 +63,11 @@ export function readPackageImports(
 				return undefined;
 			}
 			const name = dependencyName( request );
-			if ( ! name || ! dependencies.has( name ) ) {
+			if (
+				! name ||
+				! dependencies.has( name ) ||
+				bundledRequests.has( request )
+			) {
 				return undefined;
 			}
 			const result = requirements.get( request ) ?? {

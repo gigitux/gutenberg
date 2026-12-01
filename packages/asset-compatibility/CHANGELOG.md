@@ -4,7 +4,7 @@
 
 ### New Features
 
-Find the oldest verified dependency versions for a bundled npm package and suggest peer dependency ranges.
+Find the oldest verified versions of extracted `@wordpress/*` dependencies for a bundled npm package and suggest peer dependency ranges.
 
 Check peer ranges for all packages bundled by the standard WordPress dependency extraction plugin.
 

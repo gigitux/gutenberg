@@ -1,7 +1,5 @@
-import { join } from 'node:path';
-import semver from 'semver';
-import { Node, Project } from 'ts-morph';
-import { dependencyName } from './analysis/module-resolution.ts';
+import { readDependencyExtraction } from './dependency-extraction.ts';
+import { latestStableVersion } from './npm-artifacts.ts';
 import type { ArtifactStore } from './npm-artifacts.ts';
 import { checkPeerRanges } from './peer-ranges.ts';
 import type { PackageReport, PackageVersion } from './peer-ranges.ts';
@@ -17,74 +15,27 @@ export type BundledReport = {
 	unmatchedDependencies: string[];
 };
 
-const extractor = '@wordpress/dependency-extraction-webpack-plugin';
-
-function readBundledPackageNames( directory: string, version: string ) {
-	const source = new Project( {
-		skipFileDependencyResolution: true,
-	} ).addSourceFileAtPath( join( directory, 'lib', 'util.js' ) );
-	const list = source
-		.getVariableDeclaration( 'BUNDLED_PACKAGES' )
-		?.getInitializer();
-	if (
-		! Node.isArrayLiteralExpression( list ) ||
-		! list.getElements().length
-	) {
-		throw new Error(
-			`Could not read the bundled package list from ${ extractor }@${ version }.`
-		);
-	}
-
-	const names = new Set< string >();
-	for ( const element of list.getElements() ) {
-		const name =
-			Node.isStringLiteral( element ) &&
-			dependencyName( element.getLiteralValue() );
-		if ( ! name || ! /^@wordpress\/[a-z0-9._-]+$/.test( name ) ) {
-			throw new Error(
-				`Unsupported bundled package entry in ${ extractor }@${ version }.`
-			);
-		}
-		names.add( name );
-	}
-	return [ ...names ].sort();
-}
-
-async function latestStable(
-	store: ArtifactStore,
-	name: string
-): Promise< string > {
-	const { versions } = await store.registry( name );
-	const version = semver.valid(
-		semver.maxSatisfying( Object.keys( versions ), '*' ) ?? ''
-	);
-	if ( ! version ) {
-		throw new Error( `No stable npm release found for ${ name }.` );
-	}
-	return version;
-}
-
 export async function checkBundledPeerRanges(
 	store: ArtifactStore,
 	selected: string[],
 	onReport: ( report: BundledPackageReport ) => void
 ): Promise< BundledReport > {
-	const version = await latestStable( store, extractor );
-	const { directory } = await store.package( extractor, version );
-	const names = readBundledPackageNames( directory, version );
+	const { extractor, bundledPackages, bundledRequests } =
+		await readDependencyExtraction( store );
 
 	const packages: BundledPackageReport[] = [];
 	const exportCache: ExportCache = new Map();
-	for ( const name of names ) {
+	for ( const name of bundledPackages ) {
 		let packageVersion: string | undefined;
 		let report: BundledPackageReport;
 		try {
-			packageVersion = await latestStable( store, name );
+			packageVersion = await latestStableVersion( store, name );
 			report = await checkPeerRanges(
 				store,
 				{ name, version: packageVersion },
 				selected,
 				{
+					bundledRequests,
 					matchDeclaredOnly: true,
 					exportCache,
 				}
@@ -109,7 +60,7 @@ export async function checkBundledPeerRanges(
 		.filter( ( name ) => ! matched.has( name ) )
 		.sort();
 	return {
-		extractor: { name: extractor, version },
+		extractor,
 		packages,
 		unmatchedDependencies,
 	};

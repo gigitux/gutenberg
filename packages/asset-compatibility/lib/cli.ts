@@ -7,6 +7,7 @@ import type {
 	BundledPackageReport,
 	BundledReport,
 } from './bundled-packages.ts';
+import { readDependencyExtraction } from './dependency-extraction.ts';
 import { createArtifactStore } from './npm-artifacts.ts';
 import { checkPeerRanges } from './peer-ranges.ts';
 import type { PackageReport, PackageVersion } from './peer-ranges.ts';
@@ -30,7 +31,10 @@ export async function runPeerCheck( {
 		);
 		let report: PackageReport | BundledReport;
 		if ( target ) {
-			report = await checkPeerRanges( store, target, dependencies );
+			const { bundledRequests } = await readDependencyExtraction( store );
+			report = await checkPeerRanges( store, target, dependencies, {
+				bundledRequests,
+			} );
 			printPeerReport( report );
 		} else {
 			report = await checkBundledPeerRanges(

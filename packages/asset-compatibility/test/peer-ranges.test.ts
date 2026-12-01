@@ -16,9 +16,12 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 		write(
 			'bundle/index.mjs',
 			`
-			import { Button } from 'components';
-			import { createIcon } from 'components/icons';
-			export const App = () => Button( createIcon() );
+			import { Button } from '@wordpress/components';
+			import { createIcon } from '@wordpress/components/icons';
+			import { privateIcon } from '@wordpress/components/private';
+			import { logo } from '@wordpress/icons';
+			import { createElement } from 'react';
+			export const App = () => createElement( Button, {}, createIcon(), privateIcon, logo );
 			throw new Error('The package must never execute.');
 		`
 		);
@@ -68,7 +71,14 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 							module: 'index.mjs',
 							...( name === 'bundle'
 								? {
-										dependencies: { components: '^1.2.0' },
+										dependencies: {
+											'@wordpress/components': '^1.2.0',
+											'@wordpress/icons': '^1.0.0',
+											react: '^18.0.0',
+										},
+										optionalDependencies: {
+											'@wordpress/unused': '^1.0.0',
+										},
 										peerDependencies: {
 											'@types/react': '^18',
 										},
@@ -84,16 +94,17 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 				},
 			},
 			{ name: 'bundle', version: '2.0.0' },
-			[]
+			[],
+			{
+				bundledRequests: new Set( [
+					'@wordpress/components/private',
+					'@wordpress/icons',
+				] ),
+			}
 		);
 		expect( results.dependencies ).toMatchObject( [
 			{
-				name: '@types/react',
-				existingPeerRange: '^18',
-				status: 'unverified',
-			},
-			{
-				name: 'components',
+				name: '@wordpress/components',
 				declaredRange: '^1.2.0',
 				minimumVerified: '1.1.0',
 				suggestedPeerRange: '>=1.1.0 <=1.2.0 || 1.4.0',
@@ -102,14 +113,14 @@ it( 'finds the oldest compatible release and excludes a release that removed the
 					{
 						version: '1.0.0',
 						status: 'fail',
-						reason: 'Missing JavaScript entrypoint components/icons.',
+						reason: 'Missing JavaScript entrypoint @wordpress/components/icons.',
 					},
 					{ version: '1.1.0', status: 'pass' },
 					{ version: '1.2.0', status: 'pass' },
 					{
 						version: '1.3.0',
 						status: 'fail',
-						reason: 'components/icons is missing createIcon.',
+						reason: '@wordpress/components/icons is missing createIcon.',
 					},
 					{ version: '1.4.0', status: 'pass' },
 				],
@@ -132,8 +143,8 @@ it( 'excludes releases that removed a locked member and leaves dynamic registrat
 		write(
 			'bundle/index.mjs',
 			`
-			import { privateApis as controls } from 'components';
-			import * as components from 'components';
+			import { privateApis as controls } from '@wordpress/components';
+			import * as components from '@wordpress/components';
 			import { unlock as read } from './operations.mjs';
 			import * as operations from './operations.mjs';
 			const { ValidatedToggleControl: Toggle } = read( controls );
@@ -198,25 +209,28 @@ it( 'excludes releases that removed a locked member and leaves dynamic registrat
 							version,
 							module: 'index.mjs',
 							...( name === 'bundle' && {
-								dependencies: { components: '^1.1.0' },
+								dependencies: {
+									'@wordpress/components': '^1.1.0',
+								},
 							} ),
 						},
 					};
 				},
 			},
 			{ name: 'bundle', version: '2.0.0' },
-			[]
+			[],
+			{ bundledRequests: new Set() }
 		);
 		const missing = {
 			status: 'fail',
-			reason: 'components does not lock ValidatedToggleControl in privateApis.',
+			reason: '@wordpress/components does not lock ValidatedToggleControl in privateApis.',
 		};
 		expect( results.dependencies ).toMatchObject( [
 			{
-				name: 'components',
+				name: '@wordpress/components',
 				requires: [
 					{
-						request: 'components',
+						request: '@wordpress/components',
 						names: [ 'privateApis' ],
 						privateMembers: [
 							'Badge',
