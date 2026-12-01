@@ -1,0 +1,14 @@
+{
+	"$schema": "https://json.schemastore.org/tsconfig.json",
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"composite": false,
+		"declaration": false,
+		"declarationDir": null,
+		"declarationMap": false,
+		"noEmit": false,
+		"outDir": "build",
+		"rewriteRelativeImportExtensions": true
+	},
+	"include": [ "index.ts", "lib" ]
+}

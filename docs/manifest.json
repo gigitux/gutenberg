@@ -2214,6 +2214,12 @@
 		"parent": "packages"
 	},
 	{
+		"title": "@wordpress/asset-compatibility",
+		"slug": "packages-asset-compatibility",
+		"markdown_source": "../packages/asset-compatibility/README.md",
+		"parent": "packages"
+	},
+	{
 		"title": "@wordpress/asset-loader",
 		"slug": "packages-asset-loader",
 		"markdown_source": "../packages/asset-loader/README.md",
