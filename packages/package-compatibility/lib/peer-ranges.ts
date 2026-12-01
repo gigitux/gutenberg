@@ -3,6 +3,7 @@ import {
 	isWordPressPackageName,
 } from './analysis/module-resolution.ts';
 import { readPackageImports } from './analysis/package-imports.ts';
+import { privateApiOptInName } from './analysis/private-apis.ts';
 import type { ArtifactStore } from './npm-artifacts.ts';
 import { checkDependencyReleases } from './release-checks.ts';
 import type { ReleaseCheck, RequiredExports } from './release-checks.ts';
@@ -81,6 +82,9 @@ export async function checkPeerRanges(
 			requires: used.map( ( [ request, requirement ] ) => ( {
 				request,
 				names: [ ...requirement.names ].sort(),
+				...( requirement.privateMembers.size && {
+					privateMembers: [ ...requirement.privateMembers ].sort(),
+				} ),
 			} ) ),
 			checked: [],
 			status: 'unverified',
@@ -91,10 +95,7 @@ export async function checkPeerRanges(
 				( [ , requirement ] ) =>
 					requirement.unknown ||
 					! requirement.names.size ||
-					requirement.names.has( 'privateApis' ) ||
-					requirement.names.has(
-						'__dangerousOptInToUnstableAPIsOnlyForCoreModules'
-					)
+					requirement.names.has( privateApiOptInName )
 			)
 		) {
 			result.reason =

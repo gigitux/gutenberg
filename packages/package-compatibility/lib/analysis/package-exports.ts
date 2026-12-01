@@ -1,11 +1,15 @@
 import { initSync, parse as parseCommonJs } from 'cjs-module-lexer';
-import { ts } from 'ts-morph';
+import { Node, ts } from 'ts-morph';
 import type { Manifest } from '../npm-artifacts.ts';
-import { createJavaScriptProject } from './javascript-project.ts';
+import {
+	createExportBindingResolver,
+	createJavaScriptProject,
+} from './javascript-project.ts';
 import {
 	resolveJavaScriptFile,
 	resolvePackageEntry,
 } from './module-resolution.ts';
+import { readLockedMembers } from './private-apis.ts';
 
 export function readPackageExports(
 	root: string,
@@ -85,4 +89,31 @@ export function readPackageExports(
 		}
 	}
 	return exportsFrom( entry );
+}
+
+export function readPackagePrivateMembers(
+	root: string,
+	manifest: Manifest,
+	subpath: string
+): Set< string > {
+	const entry = resolvePackageEntry( root, manifest, subpath );
+	if ( ! entry ) {
+		throw new Error( 'Could not resolve the JavaScript entrypoint.' );
+	}
+	const project = createJavaScriptProject();
+	const { findExportedBinding, resolveExport } = createExportBindingResolver(
+		root,
+		project
+	);
+	const binding = findExportedBinding(
+		project.addSourceFileAtPath( entry ),
+		'privateApis'
+	);
+	const target = Node.isVariableDeclaration( binding )
+		? binding.getNameNode()
+		: undefined;
+	if ( ! Node.isIdentifier( target ) ) {
+		throw new Error( 'Could not resolve the exported privateApis object.' );
+	}
+	return new Set( readLockedMembers( target, resolveExport ) );
 }

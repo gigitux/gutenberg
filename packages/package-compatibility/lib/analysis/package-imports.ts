@@ -6,15 +6,22 @@ import type {
 	SourceFile,
 } from 'ts-morph';
 import type { Manifest } from '../npm-artifacts.ts';
-import { createJavaScriptProject, getNamespace } from './javascript-project.ts';
+import {
+	createExportBindingResolver,
+	createJavaScriptProject,
+	getNamespace,
+} from './javascript-project.ts';
+import type { ResolveExport } from './javascript-project.ts';
 import {
 	dependencyName,
 	resolveJavaScriptFile,
 	resolvePackageEntry,
 } from './module-resolution.ts';
+import { readUnlockedMembers } from './private-apis.ts';
 
 type Requirement = {
 	names: Set< string >;
+	privateMembers: Set< string >;
 	unknown: boolean;
 };
 
@@ -31,6 +38,7 @@ export function readPackageImports(
 		);
 	}
 	const project = createJavaScriptProject();
+	const { resolveExport } = createExportBindingResolver( root, project );
 	const visited = new Set< string >();
 	const requirements: Map< string, Requirement > = new Map();
 
@@ -64,12 +72,13 @@ export function readPackageImports(
 			}
 			const result = requirements.get( request ) ?? {
 				names: new Set(),
+				privateMembers: new Set(),
 				unknown: false,
 			};
 			requirements.set( request, result );
 			return result;
 		}
-		readModuleImports( source, root, visitRequest );
+		readModuleImports( source, root, visitRequest, resolveExport );
 	}
 
 	visit( entry );
@@ -79,7 +88,8 @@ export function readPackageImports(
 function readModuleImports(
 	source: SourceFile,
 	root: string,
-	visitRequest: ( request: string ) => Requirement | undefined
+	visitRequest: ( request: string ) => Requirement | undefined,
+	resolveExport: ResolveExport
 ) {
 	const requests: Map< string, Requirement > = new Map();
 	for ( const declaration of [
@@ -112,6 +122,9 @@ function readModuleImports(
 			const name = specifier.getName();
 			if ( ! specifier.isTypeOnly() && name !== 'default' ) {
 				result.names.add( name );
+				if ( name === 'privateApis' ) {
+					readPrivateUse( result, specifier );
+				}
 			}
 		}
 	}
@@ -123,6 +136,9 @@ function readModuleImports(
 		if ( namespace && result && ! isGuardedRead( access, namespace ) ) {
 			const name = access.getName();
 			result.names.add( name );
+			if ( name === 'privateApis' ) {
+				readPrivateUse( result, access );
+			}
 		}
 	}
 	for ( const access of source.getDescendantsOfKind(
@@ -136,8 +152,40 @@ function readModuleImports(
 			if ( Node.isStringLiteral( argument ) ) {
 				const name = argument.getLiteralValue();
 				result.names.add( name );
+				if ( name === 'privateApis' ) {
+					readPrivateUse( result, access );
+				}
 			} else {
 				result.unknown = true;
+			}
+		}
+	}
+	for ( const pattern of source.getDescendantsOfKind(
+		SyntaxKind.ObjectBindingPattern
+	) ) {
+		const declaration = pattern.getParent();
+		if ( ! Node.isVariableDeclaration( declaration ) ) {
+			continue;
+		}
+		const value = declaration.getInitializer();
+		const result = value && namespaceRequirement( getNamespace( value ) );
+		if ( ! result ) {
+			continue;
+		}
+		for ( const binding of pattern.getElements() ) {
+			const name = binding.getPropertyNameNode() ?? binding.getNameNode();
+			if (
+				( Node.isIdentifier( name ) &&
+					name.getText() === 'privateApis' ) ||
+				( Node.isStringLiteral( name ) &&
+					name.getLiteralValue() === 'privateApis' )
+			) {
+				result.names.add( 'privateApis' );
+				if ( binding.getInitializer() || binding.getDotDotDotToken() ) {
+					result.unknown = true;
+				} else {
+					readPrivateUse( result, binding );
+				}
 			}
 		}
 	}
@@ -182,6 +230,30 @@ function readModuleImports(
 		return (
 			declaration && requests.get( declaration.getModuleSpecifierValue() )
 		);
+	}
+
+	function readPrivateUse( result: Requirement, node: Node ) {
+		let binding;
+		if ( Node.isImportSpecifier( node ) ) {
+			binding = node.getAliasNode() ?? node.getNameNode();
+		} else if ( Node.isBindingElement( node ) ) {
+			binding = node.getNameNode();
+		}
+		const names = readUnlockedMembers(
+			Node.isIdentifier( binding )
+				? binding
+						.findReferencesAsNodes()
+						.filter( ( use ) => use !== binding )
+				: [ node ],
+			resolveExport
+		);
+		if ( ! names ) {
+			result.unknown = true;
+			return;
+		}
+		for ( const name of names ) {
+			result.privateMembers.add( name );
+		}
 	}
 }
 
