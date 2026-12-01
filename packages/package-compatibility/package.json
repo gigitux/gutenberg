@@ -1,0 +1,45 @@
+{
+	"name": "@wordpress/package-compatibility",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Find minimum peer dependency versions for bundled WordPress packages using static analysis.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"keywords": [
+		"wordpress",
+		"compatibility",
+		"dependency"
+	],
+	"homepage": "https://github.com/WordPress/gutenberg/tree/HEAD/packages/package-compatibility/README.md",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/WordPress/gutenberg.git",
+		"directory": "packages/package-compatibility"
+	},
+	"bugs": {
+		"url": "https://github.com/WordPress/gutenberg/issues"
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"files": [
+		"build",
+		"CHANGELOG.md"
+	],
+	"type": "module",
+	"exports": {
+		"./package.json": "./package.json"
+	},
+	"devDependencies": {
+		"@types/node": "^22.20.5",
+		"@typescript/native": "npm:typescript@^7.0.2",
+		"@wordpress/monorepo-tools": "file:../../tools/monorepo"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.emit.json --noCheck",
+		"prepack": "npm run build"
+	}
+}
