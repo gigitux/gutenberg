@@ -340,6 +340,10 @@
     - changed-files:
           - any-glob-to-any-file: 'packages/npm-package-json-lint-config/**'
 
+'[Tool] Package Compatibility':
+    - changed-files:
+          - any-glob-to-any-file: 'packages/package-compatibility/**'
+
 '[Tool] PostCSS Plugins Preset':
     - changed-files:
           - any-glob-to-any-file: 'packages/postcss-plugins-preset/**'
