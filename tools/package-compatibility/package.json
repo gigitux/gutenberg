@@ -17,6 +17,8 @@
 	"type": "module",
 	"devDependencies": {
 		"@types/node": "^24.19.2",
-		"@wordpress/monorepo-tools": "file:../monorepo"
+		"@types/pacote": "^11.1.8",
+		"@wordpress/monorepo-tools": "file:../monorepo",
+		"pacote": "^21.5.1"
 	}
 }
