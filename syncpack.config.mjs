@@ -39,6 +39,7 @@ export default {
 				'@wordpress/build',
 				'@wordpress/design-system-mcp',
 				'@wordpress/e2e-test-utils-playwright',
+				'@wordpress/package-compatibility',
 				'@wordpress/prettier-config',
 				'@wordpress/theme-build-tools',
 			],

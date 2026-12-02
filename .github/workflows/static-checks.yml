@@ -134,6 +134,29 @@ jobs:
             - name: Build packages
               run: npm run build
 
+            - name: Verify peer dependency ranges of changed packages
+              if: ${{ matrix.annotations && github.event_name == 'pull_request' }}
+              run: |
+                  # The first parent of the checked-out PR merge commit is the base.
+                  git diff --name-only --no-renames -z HEAD^1 HEAD -- packages/ > "$RUNNER_TEMP/changed-package-files"
+                  args=()
+                  previous_package=
+                  while IFS= read -r -d '' file; do
+                      relative_path="${file#packages/}"
+                      package="packages/${relative_path%%/*}"
+                      if [[ "$package" != "$previous_package" && -f "$package/package.json" ]]; then
+                          args+=(--check-peers "$package")
+                          previous_package="$package"
+                      fi
+                  done < "$RUNNER_TEMP/changed-package-files"
+
+                  if (( ${#args[@]} )); then
+                      npm run package-compatibility -- --max-releases 30 "${args[@]}"
+                  else
+                      echo "No package changes to check."
+                  fi
+              shell: bash
+
             - name: Validate Vitest conventions and TypeScript test graph
               run: npm run test:unit:conventions
 

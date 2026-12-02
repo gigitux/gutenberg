@@ -1,10 +1,11 @@
+import semver from 'semver';
 import {
 	dependencyName,
 	isWordPressPackageName,
 } from './analysis/module-resolution.ts';
 import { readPackageImports } from './analysis/package-imports.ts';
 import { privateApiOptInName } from './analysis/private-apis.ts';
-import type { ArtifactStore } from './npm-artifacts.ts';
+import type { ArtifactStore, PackageArtifact } from './npm-artifacts.ts';
 import { checkDependencyReleases } from './release-checks.ts';
 import type { ReleaseCheck, RequiredExports } from './release-checks.ts';
 
@@ -23,25 +24,46 @@ export type PackageVersion = { name: string; version: string };
 
 export type PackageReport = PackageVersion & {
 	dependencies: DependencyReport[];
+	reason?: string;
+};
+
+type PeerRangeOptions = {
+	bundledRequests: ReadonlySet< string >;
+	checkDeclaredRanges?: boolean;
+	maxReleases?: number;
 };
 
 export async function checkPeerRanges(
 	store: ArtifactStore,
 	{ name, version }: PackageVersion,
 	selected: string[],
-	{ bundledRequests }: { bundledRequests: ReadonlySet< string > }
+	options: PeerRangeOptions
 ): Promise< PackageReport > {
 	const bundled = await store.package( name, version );
-	const manifest = bundled.manifest;
+	return analyzePeerRanges( store, bundled, selected, options );
+}
+
+export async function analyzePeerRanges(
+	store: ArtifactStore,
+	{ directory, manifest }: PackageArtifact,
+	selected: string[],
+	{
+		bundledRequests,
+		checkDeclaredRanges = false,
+		maxReleases,
+	}: PeerRangeOptions
+): Promise< PackageReport > {
+	const { name, version } = manifest;
 	const direct = {
 		...manifest.dependencies,
 		...manifest.optionalDependencies,
 	};
 	const peers = manifest.peerDependencies ?? {};
 	const dependencies = new Set(
-		[ ...Object.keys( direct ), ...Object.keys( peers ) ].filter(
-			isWordPressPackageName
-		)
+		( checkDeclaredRanges
+			? Object.keys( peers )
+			: [ ...Object.keys( direct ), ...Object.keys( peers ) ]
+		).filter( isWordPressPackageName )
 	);
 	const names = [
 		...new Set( selected.length ? selected : dependencies ),
@@ -56,12 +78,25 @@ export async function checkPeerRanges(
 	if ( ! names.length ) {
 		return { name, version, dependencies: [] };
 	}
-	const imports = readPackageImports(
-		bundled.directory,
-		manifest,
-		new Set( names ),
-		bundledRequests
-	);
+	let imports;
+	try {
+		imports = readPackageImports(
+			directory,
+			manifest,
+			new Set( names ),
+			bundledRequests
+		);
+	} catch ( error ) {
+		if ( ! checkDeclaredRanges ) {
+			throw error;
+		}
+		return {
+			name,
+			version,
+			dependencies: [],
+			reason: error instanceof Error ? error.message : String( error ),
+		};
+	}
 	const results: DependencyReport[] = [];
 	for ( const dependency of names ) {
 		const used = [ ...imports ].filter(
@@ -90,6 +125,14 @@ export async function checkPeerRanges(
 			status: 'unverified',
 		};
 		results.push( result );
+		const range = checkDeclaredRanges
+			? semver.validRange( peers[ dependency ] )
+			: undefined;
+		if ( range === null ) {
+			result.status = 'incompatible';
+			result.reason = 'Use a valid semver range in peerDependencies.';
+			continue;
+		}
 		if (
 			used.some(
 				( [ , requirement ] ) =>
@@ -106,15 +149,43 @@ export async function checkPeerRanges(
 			result.checked = await checkDependencyReleases(
 				store,
 				dependency,
-				result.requires
+				result.requires,
+				{ range, maxReleases }
 			);
-			summarizeReleases( result );
 		} catch ( error ) {
+			if ( checkDeclaredRanges ) {
+				throw error;
+			}
 			result.reason =
 				error instanceof Error ? error.message : String( error );
+			continue;
+		}
+		if ( checkDeclaredRanges ) {
+			validateDeclaredRange( result );
+		} else {
+			summarizeReleases( result );
 		}
 	}
 	return { name, version, dependencies: results };
+}
+
+function validateDeclaredRange( result: DependencyReport ) {
+	const failure = result.checked.find( ( check ) => check.status === 'fail' );
+	if ( failure ) {
+		result.status = 'incompatible';
+		result.reason = `The range admits ${ failure.version }, which lacks required APIs. ${ failure.reason } Update peerDependencies or use a compatible API.`;
+		return;
+	}
+	const unverified = result.checked.find(
+		( check ) => check.status === 'unverified'
+	);
+	if ( unverified ) {
+		result.reason = `Could not verify ${ unverified.version }. ${ unverified.reason }`;
+	} else if ( ! result.checked.length ) {
+		result.reason = 'The range admits no published stable release.';
+	} else {
+		result.status = 'verified';
+	}
 }
 
 function summarizeReleases( result: DependencyReport ) {
@@ -128,7 +199,7 @@ function summarizeReleases( result: DependencyReport ) {
 		) {
 			result.status = 'incompatible';
 			result.reason =
-				'None of the stable releases provide all required APIs.';
+				'None of the checked stable releases provide all required APIs.';
 		} else {
 			result.reason =
 				'Could not verify a stable release that provides all required APIs.';

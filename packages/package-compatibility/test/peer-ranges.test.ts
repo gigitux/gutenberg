@@ -2,7 +2,96 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
-import { checkPeerRanges } from '../lib/peer-ranges.ts';
+import { analyzePeerRanges, checkPeerRanges } from '../lib/peer-ranges.ts';
+
+it.each( [
+	{ range: '^1.0.0', versions: [ '1.0.0', '1.1.0' ], status: 'verified' },
+	{
+		range: '>=1.0.0 <2.0.0',
+		maxReleases: 1,
+		versions: [ '1.1.0' ],
+		status: 'verified',
+	},
+	{
+		range: '>=1.0.0 <3.0.0',
+		versions: [ '1.0.0', '1.1.0', '2.0.0' ],
+		status: 'incompatible',
+		reason: '@wordpress/components is missing Button.',
+	},
+	{
+		range: '^3.0.0',
+		versions: [],
+		status: 'unverified',
+		reason: 'The range admits no published stable release.',
+	},
+] )(
+	'reports a local peer range of $range as $status',
+	async ( { range, maxReleases, versions, status, reason = /^$/ } ) => {
+		const root = mkdtempSync( join( tmpdir(), 'package-compatibility-' ) );
+		try {
+			writeFileSync(
+				join( root, 'index.mjs' ),
+				"export { Button } from '@wordpress/components';"
+			);
+			const checked: string[] = [];
+			const report = await analyzePeerRanges(
+				{
+					async registry() {
+						return {
+							versions: {
+								'2.0.0': {},
+								'1.1.0': {},
+								'1.2.0-beta.1': {},
+								'1.0.0': {},
+							},
+						};
+					},
+					async package( name, version ) {
+						checked.push( version );
+						const directory = join( root, version );
+						mkdirSync( directory );
+						writeFileSync(
+							join( directory, 'index.mjs' ),
+							version === '2.0.0'
+								? 'export const Action = () => null;'
+								: 'export const Button = () => null;'
+						);
+						return {
+							directory,
+							manifest: { name, version, module: 'index.mjs' },
+						};
+					},
+				},
+				{
+					directory: root,
+					manifest: {
+						name: '@wordpress/example',
+						version: '0.1.0',
+						module: 'index.mjs',
+						peerDependencies: { '@wordpress/components': range },
+					},
+				},
+				[],
+				{
+					bundledRequests: new Set(),
+					checkDeclaredRanges: true,
+					maxReleases,
+				}
+			);
+			expect( checked ).toEqual( versions );
+			expect( report.dependencies ).toMatchObject( [
+				{
+					name: '@wordpress/components',
+					existingPeerRange: range,
+					status,
+				},
+			] );
+			expect( report.dependencies[ 0 ].reason ?? '' ).toMatch( reason );
+		} finally {
+			rmSync( root, { recursive: true, force: true } );
+		}
+	}
+);
 
 it( 'finds the oldest compatible release and excludes a release that removed the required export', async () => {
 	const root = mkdtempSync( join( tmpdir(), 'package-compatibility-' ) );
