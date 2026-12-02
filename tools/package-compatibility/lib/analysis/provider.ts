@@ -4,6 +4,7 @@ import type { Manifest } from '../npm-artifacts.ts';
 import { createJavaScriptProject } from './javascript-project.ts';
 import { resolvePackageEntry } from './module-resolution.ts';
 import { readPublicExportNames } from './public-exports.ts';
+import { readRegisteredPrivateMemberNames } from './private-apis-lock.ts';
 
 export function analyzeProvider( root: string, manifest: Manifest ) {
 	let project: Project;
@@ -18,9 +19,16 @@ export function analyzeProvider( root: string, manifest: Manifest ) {
 		if ( ! facts ) {
 			project ??= createJavaScriptProject();
 			let exported: Set< string >;
+			let locked: Set< string >;
 			facts = {
 				getPublicExportNames: () =>
 					( exported ??= readPublicExportNames(
+						project,
+						root,
+						entry
+					) ),
+				getRegisteredPrivateMemberNames: () =>
+					( locked ??= readRegisteredPrivateMemberNames(
 						project,
 						root,
 						entry

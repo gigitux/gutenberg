@@ -1,4 +1,66 @@
+import { privateApiOperations, privateApiSource } from '../private-apis.ts';
 import type { RegressionFixture } from '../types.ts';
+
+// https://github.com/Automattic/jetpack/pull/50908
+export const compose: RegressionFixture = {
+	name: 'The rich-text polyfill needs the private delegated listener when compose is external',
+	artifacts: {
+		bundle: {
+			name: '@wordpress/rich-text',
+			version: '7.51.0',
+			dependencies: { '@wordpress/compose': '*' },
+			source: `
+				import * as compose from '@wordpress/compose';
+				${ privateApiOperations( '@wordpress/rich-text' ) }
+				export const ready = unlock( compose.privateApis ).subscribeDelegatedListener();
+			`,
+		},
+		core: {
+			name: '@wordpress/compose',
+			version: '7.33.0',
+			source: 'export const compose = () => {};',
+		},
+		bundled: {
+			name: '@wordpress/compose',
+			version: '7.51.0',
+			source: `
+				${ privateApiOperations( '@wordpress/compose' ) }
+				export const privateApis = {};
+				lock( privateApis, { subscribeDelegatedListener: () => 'ready' } );
+			`,
+		},
+		registry: {
+			name: '@wordpress/private-apis',
+			version: '1.0.0',
+			source: `const allowed = new Set( [ '@wordpress/rich-text', '@wordpress/compose' ] ); ${ privateApiSource }`,
+		},
+	},
+	scans: [
+		{
+			bundle: 'bundle',
+			expected: [
+				{
+					name: '@wordpress/compose',
+					status: 'unverified',
+					releases: { '7.33.0': 'unverified', '7.51.0': 'pass' },
+				},
+			],
+		},
+	],
+	runs: [
+		{
+			name: 'rich-text crashes with Core compose',
+			providers: [ 'registry', 'core' ],
+			source: "await import( './bundle/index.mjs' );",
+			error: 'Cannot unlock an undefined object',
+		},
+		{
+			name: 'rich-text starts with the matching bundled compose',
+			providers: [ 'registry', 'bundled' ],
+			source: "await import( './bundle/index.mjs' );",
+		},
+	],
+};
 
 // https://github.com/Automattic/jetpack/pull/50721
 // https://github.com/Automattic/jetpack/pull/50796

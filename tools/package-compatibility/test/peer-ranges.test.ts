@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
 import type { releaseRules } from '../lib/rules/index.ts';
 import { publicExportFixture } from './fixtures/rules/public-export.ts';
+import { privateMemberFixture } from './fixtures/rules/private-member.ts';
 import type { RuleFixture } from './fixtures/rules/types.ts';
 import { checkPeerRanges } from '../lib/peer-ranges.ts';
 
@@ -121,6 +122,7 @@ it.each( [
 
 const fixtures = {
 	'public-export': publicExportFixture,
+	'private-member': privateMemberFixture,
 } satisfies Record< keyof typeof releaseRules, RuleFixture >;
 
 it.each( Object.values( fixtures ) )( '$description', async ( fixture ) => {

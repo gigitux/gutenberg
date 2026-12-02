@@ -5,9 +5,11 @@ import type {
 	RuleKind,
 } from '../compatibility.ts';
 import { publicExport } from './public-export.ts';
+import { privateMember } from './private-member.ts';
 
 export const releaseRules = {
 	'public-export': publicExport,
+	'private-member': privateMember,
 } satisfies Record< RuleKind, ReleaseRule >;
 
 export function evaluateRequirements(
