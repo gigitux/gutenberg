@@ -1,0 +1,98 @@
+import { readFileSync } from 'node:fs';
+import { dirname, posix, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isWordPressPackageName } from './package-name.ts';
+import type { AllowlistedPath } from './report.ts';
+
+export type Allowlist = ReadonlyMap< string, ReadonlyMap< string, string > >;
+
+export function readAllowlist(
+	filename = fileURLToPath( new URL( '../allowlist.json', import.meta.url ) )
+): Allowlist {
+	let entries: unknown;
+	try {
+		entries = JSON.parse( readFileSync( filename, 'utf8' ) );
+	} catch ( error ) {
+		const message =
+			error instanceof Error ? error.message : String( error );
+		throw new Error(
+			`Could not read the allowlist at ${ filename }. ${ message }`
+		);
+	}
+	if ( ! Array.isArray( entries ) ) {
+		throw new Error(
+			`The allowlist at ${ filename } must be a JSON array.`
+		);
+	}
+	const allowlist = new Map< string, Map< string, string > >();
+	for ( const [ index, entry ] of entries.entries() ) {
+		if ( ! isAllowlistedPath( entry ) ) {
+			throw new Error(
+				`Allowlist entry ${ index + 1 } in ${ filename } must have a WordPress package name, a relativePath in src/, and a non-empty reason.`
+			);
+		}
+		const paths =
+			allowlist.get( entry.package ) ?? new Map< string, string >();
+		if ( paths.has( entry.relativePath ) ) {
+			throw new Error(
+				`The allowlist at ${ filename } lists ${ entry.package }/${ entry.relativePath } more than once.`
+			);
+		}
+		paths.set( entry.relativePath, entry.reason.trim() );
+		allowlist.set( entry.package, paths );
+	}
+	return allowlist;
+}
+
+function isJsonObject( value: unknown ): value is Record< string, unknown > {
+	return (
+		value !== null && typeof value === 'object' && ! Array.isArray( value )
+	);
+}
+
+function isAllowlistedPath( entry: unknown ): entry is AllowlistedPath {
+	if ( ! isJsonObject( entry ) ) {
+		return false;
+	}
+	const { package: name, relativePath, reason } = entry;
+	return (
+		typeof name === 'string' &&
+		isWordPressPackageName( name ) &&
+		typeof relativePath === 'string' &&
+		relativePath.startsWith( 'src/' ) &&
+		! relativePath.includes( '\\' ) &&
+		posix.normalize( relativePath ) === relativePath &&
+		/\.[cm]?[jt]sx?$/.test( relativePath ) &&
+		typeof reason === 'string' &&
+		reason.trim().length > 0
+	);
+}
+
+export function readSourcePath(
+	root: string,
+	file: string
+): string | undefined {
+	let map: unknown;
+	try {
+		map = JSON.parse( readFileSync( `${ file }.map`, 'utf8' ) );
+	} catch {
+		// A missing or unreadable source map leaves the built file in the scan.
+		return;
+	}
+	if ( ! isJsonObject( map ) ) {
+		return;
+	}
+	const { version, sourceRoot = '', sources } = map;
+	if (
+		version !== 3 ||
+		typeof sourceRoot !== 'string' ||
+		! Array.isArray( sources ) ||
+		sources.length !== 1 ||
+		typeof sources[ 0 ] !== 'string'
+	) {
+		return;
+	}
+	const source = resolve( dirname( file ), sourceRoot, sources[ 0 ] );
+	const path = relative( root, source ).split( sep ).join( '/' );
+	return path.startsWith( 'src/' ) ? path : undefined;
+}
