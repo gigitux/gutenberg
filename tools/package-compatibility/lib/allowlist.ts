@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { dirname, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isWordPressPackageName } from './analysis/module-resolution.ts';
 
@@ -49,29 +49,27 @@ export function readAllowlist(
 	return allowlist;
 }
 
+function isJsonObject( value: unknown ): value is Record< string, unknown > {
+	return (
+		value !== null && typeof value === 'object' && ! Array.isArray( value )
+	);
+}
+
 function isAllowlistedPath( entry: unknown ): entry is AllowlistedPath {
-	if (
-		! entry ||
-		typeof entry !== 'object' ||
-		! ( 'package' in entry ) ||
-		typeof entry.package !== 'string' ||
-		! isWordPressPackageName( entry.package ) ||
-		! ( 'relativePath' in entry ) ||
-		typeof entry.relativePath !== 'string' ||
-		! ( 'reason' in entry ) ||
-		typeof entry.reason !== 'string' ||
-		! entry.reason.trim()
-	) {
+	if ( ! isJsonObject( entry ) ) {
 		return false;
 	}
-	const file = entry.relativePath;
+	const { package: name, relativePath, reason } = entry;
 	return (
-		file.startsWith( 'src/' ) &&
-		/\.[cm]?[jt]sx?$/.test( file ) &&
-		! file.includes( '\\' ) &&
-		file
-			.split( '/' )
-			.every( ( part ) => part && part !== '.' && part !== '..' )
+		typeof name === 'string' &&
+		isWordPressPackageName( name ) &&
+		typeof relativePath === 'string' &&
+		relativePath.startsWith( 'src/' ) &&
+		! relativePath.includes( '\\' ) &&
+		posix.normalize( relativePath ) === relativePath &&
+		/\.[cm]?[jt]sx?$/.test( relativePath ) &&
+		typeof reason === 'string' &&
+		reason.trim().length > 0
 	);
 }
 
@@ -86,27 +84,20 @@ export function readSourcePath(
 		// A missing or unreadable source map leaves the built file in the scan.
 		return;
 	}
+	if ( ! isJsonObject( map ) ) {
+		return;
+	}
+	const { version, sourceRoot = '', sources } = map;
 	if (
-		! map ||
-		typeof map !== 'object' ||
-		! ( 'version' in map ) ||
-		map.version !== 3 ||
-		! ( 'sources' in map ) ||
-		! Array.isArray( map.sources ) ||
-		map.sources.length !== 1 ||
-		typeof map.sources[ 0 ] !== 'string'
+		version !== 3 ||
+		typeof sourceRoot !== 'string' ||
+		! Array.isArray( sources ) ||
+		sources.length !== 1 ||
+		typeof sources[ 0 ] !== 'string'
 	) {
 		return;
 	}
-	const sourceRoot = 'sourceRoot' in map ? map.sourceRoot : undefined;
-	if ( sourceRoot !== undefined && typeof sourceRoot !== 'string' ) {
-		return;
-	}
-	const source = resolve(
-		dirname( file ),
-		sourceRoot ?? '',
-		map.sources[ 0 ]
-	);
+	const source = resolve( dirname( file ), sourceRoot, sources[ 0 ] );
 	const path = relative( root, source ).split( sep ).join( '/' );
 	return path.startsWith( 'src/' ) ? path : undefined;
 }
