@@ -88,7 +88,7 @@ it( 'leaves namespace imports with unresolved uses unverified', () => {
 				[ 'public-export', new Set( [ 'ThemeProvider' ] ) ],
 			] ),
 			unknownReason:
-				'index.mjs: The members read from privateApis could not be determined.',
+				'index.mjs: A conditional private API read could not be determined.',
 		} );
 	} finally {
 		rmSync( directory, { recursive: true, force: true } );

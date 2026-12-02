@@ -1,10 +1,11 @@
-import { Node, VariableDeclarationKind } from 'ts-morph';
+import { Node, SyntaxKind, VariableDeclarationKind } from 'ts-morph';
 import type {
 	Identifier,
 	ImportDeclaration,
 	ExportDeclaration,
 } from 'ts-morph';
 import type { ApiUse } from '../compatibility.ts';
+import { readRequiredPrivateMemberNames } from './private-apis-unlock.ts';
 
 export function readBindings(
 	statement: ImportDeclaration | ExportDeclaration
@@ -32,7 +33,20 @@ export function readBindings(
 			continue;
 		}
 		const name = specifier.getName();
-		uses.push( publicUse( name ) );
+		if ( name === 'privateApis' ) {
+			const binding =
+				Node.isImportSpecifier( specifier ) &&
+				( specifier.getAliasNode() ?? specifier.getNameNode() );
+			uses.push(
+				...privateUses(
+					binding && Node.isIdentifier( binding )
+						? references( binding )
+						: []
+				)
+			);
+		} else {
+			uses.push( { kind: 'public-export', name } );
+		}
 	}
 	return uses;
 }
@@ -47,13 +61,19 @@ function references( binding: Identifier ) {
 		);
 }
 
-function publicUse( name: string ): ApiUse {
-	return name === 'privateApis'
-		? {
-				kind: 'unknown',
-				reason: 'The members read from privateApis could not be determined.',
-			}
-		: { kind: 'public-export', name };
+function privateUses( nodes: Node[] ): ApiUse[] {
+	const members = readRequiredPrivateMemberNames( nodes );
+	return members
+		? Array.from( members, ( name ) => ( {
+				kind: 'private-member',
+				name,
+			} ) )
+		: [
+				{
+					kind: 'unknown',
+					reason: 'The members read from privateApis could not be determined.',
+				},
+			];
 }
 
 function readNamespace( namespace: Identifier ): ApiUse[] {
@@ -102,10 +122,21 @@ function readNamespace( namespace: Identifier ): ApiUse[] {
 			} );
 		}
 	}
+	const privateReads: Node[] = [];
 	for ( const [ read, name ] of reads ) {
-		if ( ! isGuardedRead( read, name, reads ) ) {
-			uses.push( publicUse( name ) );
+		if ( name === 'privateApis' ) {
+			privateReads.push( read );
+		} else if ( ! isGuardedRead( read, name, reads ) ) {
+			uses.push( { kind: 'public-export', name } );
 		}
+	}
+	if ( privateReads.some( isConditionalRead ) ) {
+		uses.push( {
+			kind: 'unknown',
+			reason: 'A conditional private API read could not be determined.',
+		} );
+	} else if ( privateReads.length ) {
+		uses.push( ...privateUses( privateReads ) );
 	}
 	return uses;
 }
@@ -125,6 +156,28 @@ function isGuardedRead(
 			reads.get( condition ) === name &&
 			( condition === read ||
 				ancestors.includes( parent.getThenStatement() ) )
+		);
+	} );
+}
+
+function isConditionalRead( read: Node ): boolean {
+	return read.getAncestors().some( ( ancestor ) => {
+		if (
+			Node.isIfStatement( ancestor ) ||
+			Node.isConditionalExpression( ancestor ) ||
+			Node.isCaseClause( ancestor ) ||
+			Node.isDefaultClause( ancestor )
+		) {
+			return true;
+		}
+		if ( ! Node.isBinaryExpression( ancestor ) ) {
+			return false;
+		}
+		const operator = ancestor.getOperatorToken().getKind();
+		return (
+			operator === SyntaxKind.AmpersandAmpersandToken ||
+			operator === SyntaxKind.BarBarToken ||
+			operator === SyntaxKind.QuestionQuestionToken
 		);
 	} );
 }

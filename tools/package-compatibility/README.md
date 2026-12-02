@@ -21,7 +21,7 @@ npm run package-compatibility -- \
 
 The cache reuses npm version listings and package archives across runs and downloads missing entries. Use a new cache directory to pick up new releases. The report lists the required exports, the package’s declared ranges, and why individual versions failed or could not be checked.
 
-In each dependency’s JSON report, `requires[].requiredPublicExports` lists public names the bundle needs from that import path. The `checked` array records whether each provider release satisfies those requirements.
+In each dependency’s JSON report, `requires[].requiredPublicExports` lists public names the bundle needs from that import path, and `requires[].requiredPrivateMembers` lists keys it reads through `unlock()`. The `checked` array records whether each provider release satisfies those requirements.
 
 ## Compatibility rules
 
@@ -30,10 +30,15 @@ The checker reads the bundle's published JavaScript to identify which APIs it us
 | Rule | What the bundle uses | What the dependency must provide | Examples |
 | --- | --- | --- | --- |
 | [Public export](./lib/rules/public-export.ts) | A named or default export from a package or subpath | A matching ES module export at that entrypoint | [Public export fixtures](./test/fixtures/rules/public-export.ts) |
+| [Private member](./lib/rules/private-member.ts) | A named member read from the result of `unlock( privateApis )` | A matching member in a reachable WordPress private API registration | [Private member fixtures](./test/fixtures/rules/private-member.ts) |
 
 ### Public export
 
 For `import { Button as Control } from '@wordpress/components'`, the required name is `Button`. The checker also follows local wildcard re-exports and reads from namespace imports, including through local constant aliases. A direct guard such as `if ( ui.Button ) { ui['Button'](); }` makes that read optional. A computed key such as `ui[ name ]` leaves the dependency unverified. A provider with an inspectable entrypoint that lacks a required name fails.
+
+### Private member
+
+For `unlock( controls ).Badge`, the checker follows the bindings of `controls` and `unlock` to identify the dependency and the WordPress private API operation. It handles static property access and direct object destructuring from the call. A literal key such as `['Badge']` identifies the same member in a registration, a property read, or a destructuring pattern. For a provider to pass, a single reachable `lock()` call must register the required names in an object literal or a local variable initialized with one. A known registration missing `Badge` fails. Multiple registrations, computed member names, and conditional private API fallbacks can leave the result unverified. The check follows renamed imports and local constant aliases for the WordPress operations. It assumes the bundle and provider use the same private API object.
 
 When an older release cannot be checked, the result still identifies the oldest verified version and marks the minimum as unverified. Extracted imports whose required exports are unknown are reported as unverified. The suggested ranges describe API availability. Behavior, type signatures, and transitive compatibility need separate verification.
 
@@ -67,17 +72,18 @@ The scanner reviews entries for the package version being checked. An entry is s
 
 ## What the static check can miss
 
-A `pass` means the analyzer found the required export names in the selected JavaScript entrypoints. Look up the exact release in the report’s `checked` list. A dependency can have a `verified` summary even if other releases fail or are unverified. If a release older than the first passing one is unverified, the report still shows `minimumVerified` and marks the minimum as unverified.
+A `pass` means the analyzer found the required export names and any private API keys it identified in the selected JavaScript entrypoints. Look up the exact release in the report’s `checked` list. A dependency can have a `verified` summary even if other releases fail or are unverified. If a release older than the first passing one is unverified, the report still shows `minimumVerified` and marks the minimum as unverified.
 
 -   **Other entrypoints and builds.** The scan starts at the target package’s root browser export and follows reachable local JavaScript. An application can use a separate entrypoint such as `@wordpress/dataviews/wp`, select a different export condition in Node or Webpack, or change which imports are external with custom build settings. Dependency subpaths are checked when the scanned JavaScript imports them.
 -   **Dependencies outside the scan.** The checker looks for declared, external `@wordpress/*` imports. Undeclared packages, packages on the checkout’s bundle list, transitive dependencies, non-WordPress packages such as React, and direct references to globals such as `window.wp` can still break. A re-export can have the expected name while its upstream provider fails to load.
 -   **Installation and version resolution.** The report records existing declared and peer ranges. A package manager can reject a compatible pair because of a peer range or select a different copy through hoisting, a lockfile, or a resolver override. The scan compares against stable published releases individually, so a suggested range gives evidence about the releases scanned.
 -   **WordPress registration and loading.** The export can exist in the npm package while the deployed site supplies a different build or provider. Missing or conflicting script handles, script module registrations, globals, generated asset dependencies, and load order can prevent startup. For example, an unregistered `wp-ui` or `wp-theme` handle can stop a bundle from loading.
+-   **Private API opt-in and registration.** A passing key check can miss an opt-in rejected by the allowlist or a consent mismatch, a `lock()` call that never runs, or a lock on an object other than the `privateApis` export the consumer unlocks. The same key can also hold a different value in another release.
 -   **Duplicate package copies.** Two copies can expose identical names while maintaining separate React contexts, stores, registries, symbols, or private API locks. This can break settings rendered with two copies of WordPress UI or cause an unlock to fail across copies of `@wordpress/private-apis`.
 -   **API signatures and behavior.** The scan checks names in JavaScript. It leaves TypeScript declarations, arguments, return values, side effects, and fallback behavior to consumer tests. For example, an older boot package can export `initSinglePage` and ignore `initModules`, or a core-data release can export the same functions while using a different REST preload key.
 -   **Runtime and assets.** The checker reads the published files without running them in WordPress or a browser. Errors during module evaluation, CommonJS shims that fail in script modules, browser or PHP compatibility, and missing or incompatible stylesheets, JSON, SVG, or WebAssembly assets can still break the application.
 
-Some limitations surface as `unverified` results. A tracked dependency can be unverified when its required exports are unclear, such as with a side-effect-only import, a namespace passed around as an object, or a literal `require()` or `import()` of an external package. An opaque CommonJS export or an unresolved wildcard re-export can also leave a release unverified. A computed module request can stop the package scan with an error.
+Some limitations surface as `unverified` results. A tracked dependency can be unverified when its required exports are unclear, such as with a side-effect-only import, a namespace passed around as an object, or a literal `require()` or `import()` of an external package. An opaque CommonJS export, an unresolved wildcard re-export, or a missing or ambiguous private API lock can also leave a release unverified. A computed module request can stop the package scan with an error.
 
 Use the report alongside builds and runtime tests of the exact consumer and WordPress versions you support. [Testing published packages across WordPress versions](/docs/contributors/code/package-runtime-compatibility.md)
 

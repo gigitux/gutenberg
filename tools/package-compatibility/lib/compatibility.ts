@@ -2,7 +2,7 @@ import type { ConsumerRequirements, Verdict } from './report.ts';
 
 /** An API use observed in the published consumer bundle. */
 export type ApiUse =
-	| { kind: 'public-export'; name: string }
+	| { kind: 'public-export' | 'private-member'; name: string }
 	| { kind: 'unknown'; reason: string };
 
 export type RuleKind = Exclude< ApiUse[ 'kind' ], 'unknown' >;
@@ -17,6 +17,8 @@ export type ImportRequirement = {
 export type ProviderEntrypoint = {
 	/** Reads the ES module export names this entrypoint provides, including local re-exports. */
 	getPublicExportNames: () => ReadonlySet< string >;
+	/** Reads the keys registered by the WordPress private API `lock()` call reachable from this entrypoint. */
+	getRegisteredPrivateMemberNames: () => ReadonlySet< string >;
 };
 
 /** Looks up the browser entrypoint for an exact package specifier in one release. */

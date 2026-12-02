@@ -7,6 +7,8 @@ export type ConsumerRequirements = {
 	 * and a namespace read `ui.Button` require `Button`. A default import requires `default`.
 	 */
 	requiredPublicExports: string[];
+	/** Keys the consumer reads from an unlocked private API object, such as `Badge` in `unlock( controls ).Badge`. */
+	requiredPrivateMembers?: string[];
 };
 
 export type Verdict =

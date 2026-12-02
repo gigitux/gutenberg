@@ -13,19 +13,26 @@ import { getDepsToBundle } from '../lib/dependency-extraction.ts';
 import { checkPeerRanges } from '../lib/peer-ranges.ts';
 import { themeProvider, widgetPrimitives } from './fixtures/jetpack/exports.ts';
 import { peerRange } from './fixtures/jetpack/peer-range.ts';
-import { scriptHandles } from './fixtures/jetpack/registration.ts';
+import { allowlist, scriptHandles } from './fixtures/jetpack/registration.ts';
 import {
 	bootInit,
 	charts,
+	compose,
 	coreDataPreload,
 } from './fixtures/jetpack/runtime.ts';
+import { consent } from './fixtures/woocommerce/consent.ts';
+import { dataviewsRichText } from './fixtures/woocommerce/dataviews.ts';
 import { duplicateUi } from './fixtures/woocommerce/duplicate-ui.ts';
 import type { RegressionFixture } from './fixtures/types.ts';
 
 const fixtures = [
+	dataviewsRichText,
 	themeProvider,
 	widgetPrimitives,
+	compose,
 	scriptHandles,
+	allowlist,
+	consent,
 	duplicateUi,
 	charts,
 	coreDataPreload,
