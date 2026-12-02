@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Enhancements
+
+-   Declare `@wordpress/data` as a peer dependency.
+
 ## 6.2.0 (2026-11-18)
 
 ### Enhancements

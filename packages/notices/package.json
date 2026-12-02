@@ -67,6 +67,7 @@
 	"peerDependencies": {
 		"@types/react": "^18 || ^19",
 		"@types/react-dom": "^18 || ^19",
+		"@wordpress/data": "3.0.0 || ~11.2.0",
 		"react": "^18 || ^19",
 		"react-dom": "^18 || ^19"
 	},
