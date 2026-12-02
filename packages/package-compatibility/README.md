@@ -23,11 +23,24 @@ pnpm exec wp-package-compatibility \
 
 The cache reuses npm version listings and package archives across runs and downloads missing entries. Use a new cache directory to pick up new releases. The report lists the required exports, the package’s declared ranges, and why individual versions failed or could not be checked.
 
+Use `--max-releases 30` to check only the 30 highest stable versions of each dependency. The suggested range and oldest verified version then describe the releases checked. The JSON report records the requested limit in `maxReleases`.
+
 The check covers statically resolvable imports from the bundled package’s main browser entry. For private APIs, it compares members read after `unlock()` with the keys the dependency registers through `lock()`. The JSON report lists the required private members and any release that lacks them. Dynamic uses or registrations are unverified, as are private API opt-in, allowlist, and shared registry compatibility.
 
 When an older release cannot be checked, the result still identifies the oldest verified version and marks the minimum as unverified. Extracted imports whose required exports are unknown are reported as unverified. The suggested ranges describe API availability. Behavior, type signatures, and transitive compatibility need separate verification.
 
 Exit status `0` means the checks completed with verified results. Status `1` indicates an incompatibility. Status `2` indicates an unverified result or an error.
+
+## Check declared ranges in a local build
+
+```sh
+npm run build
+npm run package-compatibility -- --check-peers ./packages/my-package --max-releases 30
+```
+
+Pass a directory containing a package manifest and its built JavaScript. Repeat `--check-peers` to validate more packages. The command checks each declared `@wordpress/*` peer imported as an external by the package's main browser entry and its JavaScript imports. By default, it compares the required APIs with every published stable release in the declared range. GitHub Actions runs this check on changed published packages after building the pull request and limits it to the 30 highest stable versions within each declared range.
+
+An incompatible release fails the check. The command warns when a range has no published stable releases or the analysis cannot verify compatibility. Use the existing workspace peer range check to validate ranges against local versions and upcoming releases.
 
 ## Development
 

@@ -11,6 +11,7 @@ type Packument = { versions: Record< string, RegistryVersion > };
 export type Manifest = {
 	name: string;
 	version: string;
+	private?: boolean;
 	exports?: unknown;
 	browser?: unknown;
 	module?: string;
@@ -19,6 +20,7 @@ export type Manifest = {
 	optionalDependencies?: Record< string, string >;
 	peerDependencies?: Record< string, string >;
 };
+export type PackageArtifact = { directory: string; manifest: Manifest };
 
 const npmRegistry = 'https://registry.npmjs.org';
 
@@ -47,7 +49,10 @@ export function createArtifactStore( cache: string, scratch: string ) {
 		return data;
 	}
 
-	async function extractPackage( name: string, version: string ) {
+	async function extractPackage(
+		name: string,
+		version: string
+	): Promise< PackageArtifact > {
 		const metadata = ( await registry( name ) ).versions[ version ]?.dist;
 		if (
 			! metadata?.tarball ||

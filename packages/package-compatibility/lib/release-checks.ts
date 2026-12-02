@@ -20,19 +20,24 @@ export type ReleaseCheck = {
 export async function checkDependencyReleases(
 	store: ArtifactStore,
 	dependency: string,
-	requires: RequiredExports[]
+	requires: RequiredExports[],
+	{ range, maxReleases }: { range?: string; maxReleases?: number }
 ): Promise< ReleaseCheck[] > {
 	const packument = await store.registry( dependency );
 	const versions = Object.keys( packument.versions )
 		.filter(
 			( version ) =>
-				semver.valid( version ) && ! semver.prerelease( version )
+				semver.valid( version ) &&
+				! semver.prerelease( version ) &&
+				( range === undefined || semver.satisfies( version, range ) )
 		)
 		.sort( semver.compare );
+	const selected =
+		maxReleases === undefined ? versions : versions.slice( -maxReleases );
 	const checked: ReleaseCheck[] = [];
 	const batchSize = 8;
-	for ( let offset = 0; offset < versions.length; offset += batchSize ) {
-		const batch = versions.slice( offset, offset + batchSize );
+	for ( let offset = 0; offset < selected.length; offset += batchSize ) {
+		const batch = selected.slice( offset, offset + batchSize );
 		const checks = await Promise.all(
 			batch.map( ( version ) =>
 				checkVersion( store, dependency, version, requires )
