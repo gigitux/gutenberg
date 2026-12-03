@@ -52,6 +52,18 @@
 		"@types/node": "^24.19.2",
 		"vitest": "^5.1.1"
 	},
+	"peerDependencies": {
+		"@wordpress/api-fetch": ">=7.33.1 <=8.3.0",
+		"@wordpress/hooks": ">=4.33.1 <=5.3.0"
+	},
+	"peerDependenciesMeta": {
+		"@wordpress/api-fetch": {
+			"optional": true
+		},
+		"@wordpress/hooks": {
+			"optional": true
+		}
+	},
 	"publishConfig": {
 		"access": "public"
 	}

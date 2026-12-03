@@ -102,11 +102,55 @@
 	},
 	"peerDependencies": {
 		"@types/react": "^18 || ^19",
+		"@wordpress/a11y": ">=4.33.1 <=5.3.0",
+		"@wordpress/components": ">=30.6.5 <=45.2.0",
+		"@wordpress/compose": ">=7.33.1 <=9.3.0",
+		"@wordpress/data": ">=10.33.1 <=11.3.0",
+		"@wordpress/date": ">=5.33.1 <=6.3.0",
+		"@wordpress/deprecated": ">=4.33.1 <=5.3.0",
+		"@wordpress/element": ">=6.33.1 <=10.3.0",
+		"@wordpress/hooks": ">=4.33.1 <=5.3.0",
+		"@wordpress/i18n": ">=6.6.1 <=7.3.0",
+		"@wordpress/keycodes": ">=4.33.1 <=5.3.0",
+		"@wordpress/warning": ">=3.33.1 <=4.3.0",
 		"react": "^18 || ^19",
 		"react-dom": "^18 || ^19"
 	},
 	"peerDependenciesMeta": {
 		"@types/react": {
+			"optional": true
+		},
+		"@wordpress/a11y": {
+			"optional": true
+		},
+		"@wordpress/components": {
+			"optional": true
+		},
+		"@wordpress/compose": {
+			"optional": true
+		},
+		"@wordpress/data": {
+			"optional": true
+		},
+		"@wordpress/date": {
+			"optional": true
+		},
+		"@wordpress/deprecated": {
+			"optional": true
+		},
+		"@wordpress/element": {
+			"optional": true
+		},
+		"@wordpress/hooks": {
+			"optional": true
+		},
+		"@wordpress/i18n": {
+			"optional": true
+		},
+		"@wordpress/keycodes": {
+			"optional": true
+		},
+		"@wordpress/warning": {
 			"optional": true
 		}
 	},

@@ -48,6 +48,14 @@
 		"@types/node": "^24.19.2",
 		"vitest": "^5.1.1"
 	},
+	"peerDependencies": {
+		"@wordpress/is-shallow-equal": ">=5.38.0 <=6.3.0"
+	},
+	"peerDependenciesMeta": {
+		"@wordpress/is-shallow-equal": {
+			"optional": true
+		}
+	},
 	"publishConfig": {
 		"access": "public"
 	}

@@ -71,11 +71,23 @@
 	},
 	"peerDependencies": {
 		"@types/react": "^18 || ^19",
+		"@wordpress/a11y": ">=4.33.1 <=5.3.0",
+		"@wordpress/element": ">=6.33.1 <=10.3.0",
+		"@wordpress/i18n": ">=6.6.1 <=7.3.0",
 		"react": "^18 || ^19",
 		"react-dom": "^18 || ^19"
 	},
 	"peerDependenciesMeta": {
 		"@types/react": {
+			"optional": true
+		},
+		"@wordpress/a11y": {
+			"optional": true
+		},
+		"@wordpress/element": {
+			"optional": true
+		},
+		"@wordpress/i18n": {
 			"optional": true
 		}
 	},

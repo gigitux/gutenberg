@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Enhancements
+
+-   Declare verified version ranges for WordPress-provided dependencies as optional peers.
+
 ## 0.13.0 (2026-12-02)
 
 ### Internal
