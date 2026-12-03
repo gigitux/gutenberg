@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Enhancements
+
+-   Declare verified version ranges for WordPress-provided dependencies as optional peers.
+
 ### Bug Fixes
 
 -   DataForm: Translate the "(Required)" and "(Optional)" suffixes of date and date time field labels together with the label, so translators can change their order ([#87487](https://github.com/WordPress/gutenberg/pull/87487)).

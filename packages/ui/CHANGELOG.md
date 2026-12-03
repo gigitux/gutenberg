@@ -4,6 +4,7 @@
 
 ### Enhancements
 
+-   Declare verified version ranges for WordPress-provided dependencies as optional peers.
 -   `Tooltip`: Show a light background and dark text when rendered in a dark theme, instead of always using a fixed dark theme. Content inside `Tooltip.Popup` now inherits `--wpds-color-*` values from the theme at the portal container (the root theme by default) ([#87817](https://github.com/WordPress/gutenberg/pull/87817)).
 
 ### Bug Fixes
