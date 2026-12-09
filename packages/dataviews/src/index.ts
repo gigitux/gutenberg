@@ -1,3 +1,6 @@
+import { ValidatedTextareaControl as WCValidatedTextareaControl } from '@wordpress/components';
+
+export { WCValidatedTextareaControl as PeerCompatibilityStableTextareaDemo };
 export { default as DataViews } from './dataviews';
 export { default as DataViewsPicker } from './dataviews-picker';
 export { default as DataForm } from './dataform';
