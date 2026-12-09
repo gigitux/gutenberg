@@ -73,6 +73,7 @@ jobs:
               uses: ./.github/setup-npm
 
             - name: npm install
+              id: install
               # A "full" install is executed, since `npm ci` does not always exit
               # with an error status code if the lock file is inaccurate. This also
               # helps to catch dependencies not being installed with exact version.
@@ -89,10 +90,6 @@ jobs:
 
             - name: Check peer dependencies of published packages
               run: npm run lint:peer-deps
-
-            - name: Check workspace peer dependency ranges
-              if: ${{ github.ref != 'refs/heads/wp/next' && github.base_ref != 'wp/next' }}
-              run: npm run lint:peer-ranges
 
             - name: Check root dependencies
               if: ${{ matrix.annotations && github.event_name == 'pull_request' }}
@@ -133,6 +130,42 @@ jobs:
 
             - name: Build packages
               run: npm run build
+
+            - name: Check package peer compatibility
+              id: package-peer-compatibility
+              if: ${{ matrix.annotations && github.event_name == 'pull_request' }}
+              shell: bash
+              run: |
+                  # The first parent of the checked-out PR merge commit is the base.
+                  git diff --name-only --no-renames -z HEAD^1 HEAD -- packages/ > "$RUNNER_TEMP/changed-package-files"
+                  args=()
+                  previous_package=
+                  while IFS= read -r -d '' file; do
+                      relative_path="${file#packages/}"
+                      package="packages/${relative_path%%/*}"
+                      if [[ "$package" != "$previous_package" && -f "$package/package.json" ]]; then
+                          args+=(--check-peers "$package")
+                          previous_package="$package"
+                      fi
+                  done < "$RUNNER_TEMP/changed-package-files"
+
+                  if (( ${#args[@]} )); then
+                      npm run package-compatibility -- --max-releases 30 --report "$RUNNER_TEMP/package-peer-compatibility.json" "${args[@]}"
+                  else
+                      echo "No package changes to check."
+                  fi
+
+            - name: Upload package peer compatibility report
+              if: ${{ !cancelled() && (steps.package-peer-compatibility.outcome == 'success' || steps.package-peer-compatibility.outcome == 'failure') }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: package-peer-compatibility
+                  path: ${{ runner.temp }}/package-peer-compatibility.json
+                  if-no-files-found: ignore
+
+            - name: Check workspace peer dependency ranges
+              if: ${{ !cancelled() && steps.install.outcome == 'success' && github.ref != 'refs/heads/wp/next' && github.base_ref != 'wp/next' }}
+              run: npm run lint:peer-ranges
 
             - name: Validate Vitest conventions and TypeScript test graph
               run: npm run test:unit:conventions

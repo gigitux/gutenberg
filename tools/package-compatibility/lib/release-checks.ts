@@ -56,17 +56,11 @@ export function createReleaseChecks(
 			: undefined;
 	}
 
-	async function checkAll(
+	async function checkVersions(
 		dependency: string,
-		requires: ConsumerRequirements[]
+		requires: ConsumerRequirements[],
+		versions: string[]
 	) {
-		const packument = await store.registry( dependency );
-		const versions = Object.keys( packument.versions )
-			.filter(
-				( version ) =>
-					semver.valid( version ) && ! semver.prerelease( version )
-			)
-			.sort( semver.compare );
 		const checked: ReleaseCheck[] = [];
 		const batchSize = 8;
 		for ( let offset = 0; offset < versions.length; offset += batchSize ) {
@@ -81,5 +75,60 @@ export function createReleaseChecks(
 		return checked;
 	}
 
-	return { checkLatest, checkAll };
+	async function stableVersions( dependency: string ) {
+		const { versions } = await store.registry( dependency );
+		return Object.keys( versions )
+			.filter(
+				( version ) =>
+					semver.valid( version ) && ! semver.prerelease( version )
+			)
+			.sort( semver.compare );
+	}
+
+	async function checkAll(
+		dependency: string,
+		requires: ConsumerRequirements[]
+	) {
+		return checkVersions(
+			dependency,
+			requires,
+			await stableVersions( dependency )
+		);
+	}
+
+	async function checkRange(
+		dependency: string,
+		requires: ConsumerRequirements[],
+		range: semver.Range,
+		maxReleases?: number
+	) {
+		const versions = ( await stableVersions( dependency ) ).filter(
+			( version ) => range.test( version )
+		);
+		let selected = versions;
+		if ( maxReleases !== undefined && versions.length > maxReleases ) {
+			const sample = new Set< string >();
+			for ( const clause of range.set ) {
+				const minimum = versions.find( ( version ) =>
+					clause.every( ( comparator ) => comparator.test( version ) )
+				);
+				if ( minimum ) {
+					sample.add( minimum );
+				}
+			}
+			for ( const version of versions.toReversed() ) {
+				if ( sample.size >= maxReleases ) {
+					break;
+				}
+				sample.add( version );
+			}
+			selected = versions.filter( ( version ) => sample.has( version ) );
+		}
+		return {
+			checked: await checkVersions( dependency, requires, selected ),
+			skippedReleases: versions.length - selected.length,
+		};
+	}
+
+	return { checkLatest, checkAll, checkRange };
 }

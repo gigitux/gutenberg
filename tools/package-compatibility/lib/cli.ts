@@ -1,14 +1,16 @@
 import { error as writeError, log as writeLine } from 'node:console';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { isWordPressPackageName } from './package-name.ts';
 import { getDepsToBundle } from './dependency-extraction.ts';
 import type { ArtifactStore } from './npm-artifacts.ts';
 import { createArtifactStore } from './npm-artifacts.ts';
 import type { PackageReport, PackageVersion } from './report.ts';
+import { checkWorkspacePeers, readWorkspaces } from './workspace-checks.ts';
 
 type CheckPeerRanges = (
 	store: ArtifactStore,
@@ -18,6 +20,7 @@ type CheckPeerRanges = (
 
 const usage = `Usage: npm run package-compatibility -- --package <@wordpress/name@version> [--report <file>]
        npm run package-compatibility -- --all-bundled [--report-dir <directory>]
+       npm run package-compatibility -- --check-peers <changed-package-directory> [...] [--max-releases <count>] [--report <file>]
 
 Optional: --cache <directory>`;
 
@@ -42,6 +45,8 @@ export async function runCli(
 		options: {
 			package: { type: 'string' },
 			'all-bundled': { type: 'boolean', default: false },
+			'check-peers': { type: 'string', multiple: true, default: [] },
+			'max-releases': { type: 'string' },
 			cache: { type: 'string' },
 			report: { type: 'string' },
 			'report-dir': { type: 'string' },
@@ -51,6 +56,36 @@ export async function runCli(
 	if ( values.help ) {
 		writeLine( usage );
 		return 0;
+	}
+	if ( values[ 'check-peers' ].length ) {
+		if (
+			values.package !== undefined ||
+			values[ 'all-bundled' ] ||
+			values[ 'report-dir' ] !== undefined
+		) {
+			throw new Error( usage );
+		}
+		const limit = values[ 'max-releases' ];
+		const maxReleases = limit === undefined ? undefined : Number( limit );
+		if (
+			limit !== undefined &&
+			( ! /^\d+$/.test( limit ) ||
+				! Number.isSafeInteger( maxReleases ) ||
+				Number( maxReleases ) < 1 )
+		) {
+			throw new Error(
+				'Pass a positive whole number with --max-releases.'
+			);
+		}
+		return runWorkspaceCheck(
+			values[ 'check-peers' ],
+			values.cache,
+			values.report,
+			maxReleases
+		);
+	}
+	if ( values[ 'max-releases' ] !== undefined ) {
+		throw new Error( usage );
 	}
 	if ( values[ 'all-bundled' ] ) {
 		if ( values.package !== undefined || values.report !== undefined ) {
@@ -76,6 +111,93 @@ export async function runCli(
 		},
 		checkPeerRanges
 	);
+}
+
+async function runWorkspaceCheck(
+	directories: string[],
+	cache?: string,
+	reportPath?: string,
+	maxReleases?: number
+) {
+	const cwd = process.env.INIT_CWD ?? process.cwd();
+	const root = new URL( '../../../packages/', import.meta.url );
+	const scratch = mkdtempSync(
+		join( tmpdir(), 'wp-package-compatibility-' )
+	);
+	try {
+		const store = createArtifactStore(
+			cache ? resolve( cwd, cache ) : join( scratch, 'cache' ),
+			scratch
+		);
+		const workspaces = readWorkspaces( fileURLToPath( root ) );
+		const checks = (
+			await checkWorkspacePeers(
+				store,
+				workspaces,
+				new Set(
+					directories.map( ( directory ) =>
+						resolve( cwd, directory )
+					)
+				),
+				getDepsToBundle(),
+				{ maxReleases }
+			)
+		).map( ( check ) => ( {
+			...check,
+			manifestPath: relative( cwd, check.manifestPath ),
+		} ) );
+		if ( reportPath ) {
+			writeFileSync(
+				resolve( cwd, reportPath ),
+				JSON.stringify( { maxReleases, checks }, null, '\t' ) + '\n'
+			);
+		}
+		const findings = checks.filter( ( check ) => check.status !== 'pass' );
+		const summary = [];
+		for ( const finding of findings ) {
+			const label = `${ finding.consumer }@${ finding.version }${ finding.peer ? ` → ${ finding.peer }${ finding.range ? ` (${ finding.range })` : '' }` : '' }`;
+			const severity = finding.status === 'fail' ? 'error' : 'warning';
+			const message = `${ label }. ${ finding.reason }`;
+			if ( process.env.GITHUB_ACTIONS === 'true' ) {
+				const path = escapeAnnotation( finding.manifestPath )
+					.replaceAll( ',', '%2C' )
+					.replaceAll( ':', '%3A' );
+				writeLine(
+					`::${ severity } file=${ path }::${ escapeAnnotation( message ) }`
+				);
+			} else {
+				writeLine( `${ severity.toUpperCase() } ${ message }` );
+			}
+			summary.push(
+				`- **${ severity === 'error' ? 'Failed' : 'Unverified' }** ${ message
+					.replace( /[\r\n]+/g, ' ' )
+					.replaceAll( '&', '&amp;' )
+					.replaceAll( '<', '&lt;' )
+					.replaceAll( '>', '&gt;' ) }`
+			);
+		}
+		const count = checks.filter(
+			( check ) => check.status === 'pass'
+		).length;
+		const result = `${ count } verified, ${ findings.length } flagged.`;
+		writeLine( result );
+		if ( process.env.GITHUB_STEP_SUMMARY ) {
+			appendFileSync(
+				process.env.GITHUB_STEP_SUMMARY,
+				`## Package peer compatibility\n\n${ result }\n\n${ summary.join( '\n' ) }\n`
+			);
+		}
+		return findings.some( ( check ) => check.status === 'fail' ) ? 1 : 0;
+	} finally {
+		rmSync( scratch, { recursive: true, force: true } );
+	}
+}
+
+function escapeAnnotation( value: string ) {
+	return value
+		.replaceAll( '%', '%25' )
+		.replaceAll( '\r', '%0D' )
+		.replaceAll( '\n', '%0A' );
 }
 
 async function runPeerCheck(

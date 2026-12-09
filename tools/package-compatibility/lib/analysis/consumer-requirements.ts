@@ -40,14 +40,18 @@ export function createConsumerRequirementsScanner(
 	manifest: Manifest,
 	dependencies: ReadonlySet< string >,
 	bundledRequests: ReadonlySet< string >,
-	readBindings: ReadBindings
+	readBindings: ReadBindings,
+	entrypoints = [ manifest.name ]
 ) {
-	const entry = resolvePackageEntry( root, manifest );
-	if ( ! entry ) {
-		throw new Error(
-			'The bundled package has no resolvable browser JavaScript entry.'
-		);
-	}
+	const entries = entrypoints.map( ( request ) => {
+		const entry = resolvePackageEntry( root, manifest, request );
+		if ( ! entry ) {
+			throw new Error(
+				`Could not resolve the browser JavaScript entry ${ request }.`
+			);
+		}
+		return entry;
+	} );
 	const project = createJavaScriptProject();
 	const modules = new Map< string, ModuleEdge[] >();
 	const sources = new Map< string, string | undefined >();
@@ -126,7 +130,9 @@ export function createConsumerRequirementsScanner(
 				}
 			}
 		}
-		visit( entry );
+		for ( const entry of entries ) {
+			visit( entry );
+		}
 		return { requirements, skippedPaths };
 	};
 

@@ -108,7 +108,7 @@ export async function checkPeerRanges(
 	};
 }
 
-function getDependencyRequirements( imports: PackageImports ) {
+export function getDependencyRequirements( imports: PackageImports ) {
 	const dependencies = new Map<
 		string,
 		{ requires: ConsumerRequirements[]; unknownReason?: string }

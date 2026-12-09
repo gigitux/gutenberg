@@ -6,15 +6,20 @@ import type { Packument as RegistryPackument } from 'pacote';
 type RegistryVersion = {
 	dist?: { tarball?: string; integrity?: string; shasum?: string };
 };
-type Packument = { versions: Record< string, RegistryVersion > };
+type Packument = {
+	versions: Record< string, RegistryVersion >;
+	'dist-tags'?: Record< string, string >;
+};
 export type Manifest = {
 	name: string;
 	version: string;
+	private?: boolean;
 	exports?: unknown;
 	dependencies?: Record< string, string >;
 	optionalDependencies?: Record< string, string >;
 	peerDependencies?: Record< string, string >;
 };
+export type PackageArtifact = { directory: string; manifest: Manifest };
 
 const npmRegistry = 'https://registry.npmjs.org';
 
@@ -43,7 +48,10 @@ export function createArtifactStore( cache: string, scratch: string ) {
 		return data;
 	}
 
-	async function extractPackage( name: string, version: string ) {
+	async function extractPackage(
+		name: string,
+		version: string
+	): Promise< PackageArtifact > {
 		const metadata = ( await registry( name ) ).versions[ version ]?.dist;
 		if (
 			! metadata?.tarball ||
