@@ -12,7 +12,9 @@ export type ConsumerRequirements = {
 };
 
 export type Verdict =
-	{ status: 'pass' } | { status: 'fail' | 'unverified'; reason: string };
+	| { status: 'pass' }
+	| { status: 'fail'; reason: string }
+	| { status: 'unverified'; reason: string };
 
 export type ReleaseCheck = { version: string } & Verdict;
 

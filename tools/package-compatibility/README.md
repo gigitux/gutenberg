@@ -52,6 +52,19 @@ The command reads the bundle list from the checkout’s `@wordpress/dependency-e
 
 Exit status `0` means the checks completed with verified results. Status `1` indicates an incompatibility. Status `2` indicates an unverified result or an error.
 
+## Verify peer ranges in a pull request
+
+```sh
+npm run build
+npm run package-compatibility -- --check-peers packages/dataviews --check-peers packages/components --report ./peer-checks.json
+```
+
+Pass each changed package directory once. The check reads the optional WordPress peer ranges from the workspace manifests and uses the checkout's extraction rules. For a changed consumer, it checks published stable releases in each declared range. For a changed provider, it checks the workspace consumer and the consumer's highest stable release and `wp-6.9` release, when available, against the new provider build. A provider regression requires evidence that the latest published provider supplied the missing API.
+
+The pull request workflow runs this check after building. With `--max-releases 30`, it checks the oldest published release in each semver range segment and fills the remaining slots with the newest releases. It reports any versions skipped by the limit. Omit the limit to check every published stable release in the range.
+
+Confirmed incompatibilities fail the check. Incomplete scans, including extracted dependencies with no declared WordPress peer range, produce warnings. The JSON report records the checked releases and findings. The workflow also runs `npm run lint:peer-ranges` to flag when a range excludes a current or upcoming workspace version. If you drop support for released peer versions, document the change in the consumer's changelog.
+
 ## Skip specific files
 
 Both scan modes read [allowlist.json](./allowlist.json) from this workspace. Each entry gives the package name, the path from the package root to a file in `src/`, and the reason to skip it. Paths use forward slashes and match exactly against the published JavaScript file's adjacent `.map` file.
