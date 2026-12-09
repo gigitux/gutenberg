@@ -9,7 +9,6 @@ import Badge from './badge';
 import {
 	ValidatedInputControl,
 	ValidatedContentEditableControl,
-	ValidatedTextareaControl,
 } from './validated-form-controls';
 import ContentEditableControl from './content-editable-control';
 
@@ -33,5 +32,4 @@ lock( privateApis, {
 	useDrag,
 	ValidatedInputControl,
 	ValidatedContentEditableControl,
-	ValidatedTextareaControl,
 } );
