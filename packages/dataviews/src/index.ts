@@ -4,4 +4,6 @@ export { default as DataForm } from './dataform';
 export { default as filterSortAndPaginate } from './utils/filter-sort-and-paginate';
 export { useFormValidity } from './hooks';
 export { VIEW_LAYOUTS } from './components/dataviews-layouts';
+// Test-only import that requires an unpublished Components export.
+export { PeerCompatibilityDemo } from '@wordpress/components';
 export type * from './types';
