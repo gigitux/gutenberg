@@ -5,6 +5,11 @@
 	"private": true,
 	"author": "The WordPress Contributors",
 	"license": "GPL-2.0-or-later",
+	"keywords": [
+		"wordpress",
+		"gutenberg",
+		"compatibility"
+	],
 	"homepage": "https://github.com/WordPress/gutenberg/tree/HEAD/tools/package-compatibility/README.md",
 	"repository": {
 		"type": "git",
@@ -24,6 +29,9 @@
 		"semver": "^7.5.4",
 		"ts-morph": "^28.0.0",
 		"vitest": "^5.1.1"
+	},
+	"publishConfig": {
+		"access": "public"
 	},
 	"scripts": {
 		"check": "node ./index.ts"
