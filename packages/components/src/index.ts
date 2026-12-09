@@ -47,6 +47,8 @@ export {
 	default as BoxControl,
 } from './box-control';
 export { default as Button } from './button';
+// Test-only export to simulate an API that has yet to reach npm.
+export { default as PeerCompatibilityDemo } from './button';
 export { default as ButtonGroup } from './button-group';
 export {
 	Card,
